@@ -1,0 +1,108 @@
+@let chosen = selectedVendors();
+<div class="vp">
+  <div class="vp-head">
+    <span class="vp-count" [class.vp-count--none]="!chosen.length">
+      <mat-icon>storefront</mat-icon>
+      {{ chosen.length }} vendor{{ chosen.length === 1 ? '' : 's' }} selected
+    </span>
+    @if (editable() && chosen.length) {
+      <button mat-button type="button" (click)="clear()"><mat-icon>clear_all</mat-icon> Clear</button>
+    }
+  </div>
+
+  @if (chosen.length) {
+    <div class="vp-chips" aria-label="Selected vendors">
+      @for (v of chosen; track v.id) {
+        <span class="vp-chip" [class.vp-chip--warn]="v.code && !v.email"
+          [matTooltip]="v.code && !v.email ? 'No email address in the Vendor Master — the RFQ cannot be emailed' : (v.email ?? '')">
+          @if (v.code) { <span class="vp-chip__code">{{ v.code }}</span> }
+          {{ v.vendorName }}
+          @if (v.code && !v.email) { <mat-icon class="vp-chip__warn">mail_lock</mat-icon> }
+          @if (editable()) {
+            <button type="button" class="vp-chip__x" [attr.aria-label]="'Remove ' + v.vendorName" (click)="remove(v.id)">
+              <mat-icon>close</mat-icon>
+            </button>
+          }
+        </span>
+      }
+    </div>
+  } @else if (attempted()) {
+    <div class="rg-error vp-error"><mat-icon>error_outline</mat-icon> Select at least one vendor</div>
+  }
+
+  @if (editable()) {
+    <div class="vp-bar">
+      <mat-form-field appearance="outline" class="vp-search" subscriptSizing="dynamic">
+        <mat-label>Search vendors</mat-label>
+        <mat-icon matPrefix>search</mat-icon>
+        <input matInput [value]="search()" (input)="onSearch($event)" placeholder="Name, code, email or address" aria-label="Search vendors" />
+      </mat-form-field>
+      <button mat-stroked-button type="button" (click)="toggleOnlySelected()" [disabled]="!chosen.length && !onlySelected()">
+        <mat-icon>{{ onlySelected() ? 'list' : 'checklist' }}</mat-icon>
+        {{ onlySelected() ? 'Show all vendors' : 'Show selected only' }}
+      </button>
+    </div>
+
+    <div class="rg-scroll">
+      <table class="pl-grid-table rg-table vp-table" aria-label="Vendors">
+        <thead>
+          <tr>
+            <th class="vp-check">
+              <mat-checkbox [checked]="allOnPageSelected()" [indeterminate]="someOnPageSelected()"
+                [disabled]="!pageRows().length" (change)="togglePage($event.checked)" aria-label="Select every vendor on this page" />
+            </th>
+            <th>Vendor</th>
+            <th>Code</th>
+            <th>Email</th>
+            <th>Address</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (v of pageRows(); track v.id) {
+            @let on = selectedSet().has(v.id);
+            <tr class="vp-row" [class.vp-row--on]="on" (click)="toggle(v.id, !on)">
+              <td class="vp-check" (click)="$event.stopPropagation()">
+                <mat-checkbox [checked]="on" (change)="toggle(v.id, $event.checked)" [attr.aria-label]="'Select ' + v.vendorName" />
+              </td>
+              <td><strong>{{ v.vendorName }}</strong></td>
+              <td class="rw-mono">{{ v.code }}</td>
+              <td>
+                @if (v.email) { {{ v.email }} }
+                @else { <span class="vp-noemail"><mat-icon>mail_lock</mat-icon> No email</span> }
+              </td>
+              <td class="vp-address">{{ v.address || '—' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td class="rg-empty" colspan="5">
+                <mat-icon>{{ loading() ? 'hourglass_empty' : 'search_off' }}</mat-icon>
+                <span>{{ loading() ? 'Loading vendors…' : (search() ? 'No vendor matches the search.' : 'No active vendors.') }}</span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (filtered().length > pageSize()) {
+      <mat-paginator [length]="filtered().length" [pageSize]="pageSize()" [pageIndex]="page()" [hidePageSize]="true"
+        (page)="onPage($event)" showFirstLastButtons aria-label="Vendor pages" />
+    }
+  } @else if (chosen.length) {
+    <div class="rg-scroll">
+      <table class="pl-grid-table rg-table vp-table" aria-label="Selected vendors">
+        <thead><tr><th class="rg-sr">#</th><th>Vendor</th><th>Code</th><th>Email</th><th>Address</th></tr></thead>
+        <tbody>
+          @for (v of chosen; track v.id; let i = $index) {
+            <tr>
+              <td class="rg-sr">{{ i + 1 }}</td>
+              <td><strong>{{ v.vendorName }}</strong></td>
+              <td class="rw-mono">{{ v.code }}</td>
+              <td>{{ v.email || '—' }}</td>
+              <td class="vp-address">{{ v.address || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

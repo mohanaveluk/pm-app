@@ -1,6 +1,9 @@
 /**
  * Request for Quotation — mirrors pm-api/src/modules/request-for-quotation
  * (dto/rfq-request.dto.ts, dto/rfq-response.dto.ts, enums/rfq.enums.ts).
+ *
+ * An RFQ (master) has revisions (Rev 0, 1, 2, …); each revision is sent to one
+ * or more vendors, and each vendor answers with its own response.
  */
 
 import { WorkflowEvent } from '../../material-requisition/models/material-requisition.model';
@@ -11,8 +14,16 @@ export interface ApiEnvelope<T> {
   data: T;
 }
 
-export type RfqStatus = 'DRAFT' | 'ISSUED' | 'ACKNOWLEDGED' | 'DECLINED' | 'QUOTED' | 'COMPLETED' | 'APPROVED' | 'CANCELLED';
-export type RfqNdaScope = 'TECHNICAL' | 'COMMERCIAL' | 'TECHNICAL_AND_COMMERCIAL';
+/** A revision's status. ACKNOWLEDGED / DECLINED / QUOTED belong to older single-vendor RFQs only. */
+export type RfqStatus =
+  | 'DRAFT' | 'ISSUED' | 'ACKNOWLEDGED' | 'DECLINED' | 'QUOTED' | 'COMPLETED' | 'APPROVED' | 'CANCELLED' | 'SUPERSEDED';
+/** One vendor's progress on a revision. */
+export type RfqVendorStatus = 'INVITED' | 'ISSUED' | 'ACKNOWLEDGED' | 'DECLINED' | 'RESPONDED';
+export type RfqEmailStatus = 'NOT_SENT' | 'PENDING' | 'SENT' | 'FAILED';
+export type RfqBidStatus = 'BID' | 'NOT_TO_BID';
+export type RfqDeviationCategory = 'TECHNICAL' | 'COMMERCIAL';
+/** RFQ Type (stored as ndaScope). */
+export type RfqNdaScope = 'TECHNICAL' | 'COMMERCIAL' | 'TECHNICAL_AND_COMMERCIAL' | 'BUDGETARY';
 export type RfqDocumentSection =
   | 'TERMS_AND_CONDITIONS' | 'NON_DISCLOSURE_AGREEMENT' | 'INSTRUCTIONS_TO_BIDDERS' | 'SCOPE_ASSOCIATED'
   | 'TECHNICAL_SPECIFICATION' | 'DRAWING_DATASHEET' | 'VENDOR_QUALIFICATION' | 'ACKNOWLEDGEMENT';
@@ -28,23 +39,42 @@ export const RFQ_STATUS_LABELS: Record<RfqStatus, string> = {
   COMPLETED: 'Completed',
   APPROVED: 'Approved',
   CANCELLED: 'Cancelled',
+  SUPERSEDED: 'Superseded',
 };
 
 export const RFQ_STATUS_HINTS: Record<RfqStatus, string> = {
-  DRAFT: 'Being prepared by the buyer — not yet sent to the vendor',
-  ISSUED: 'Sent to the vendor, waiting for its acknowledgement',
+  DRAFT: 'Being prepared by the buyer — not yet sent to the vendors',
+  ISSUED: 'Sent to the vendors — they acknowledge and respond',
   ACKNOWLEDGED: 'The vendor will participate and quote — its response is in progress',
   DECLINED: 'The vendor will not participate or quote',
   QUOTED: 'The vendor has submitted its response',
   COMPLETED: 'Evaluation completed',
   APPROVED: 'Approved — no further changes',
   CANCELLED: 'Cancelled — its quantities are open again for another RFQ',
+  SUPERSEDED: 'A newer revision has been issued — this one is read-only history',
 };
 
+export const RFQ_VENDOR_STATUS_LABELS: Record<RfqVendorStatus, string> = {
+  INVITED: 'Not sent yet',
+  ISSUED: 'Awaiting acknowledgement',
+  ACKNOWLEDGED: 'Acknowledged',
+  DECLINED: 'Declined',
+  RESPONDED: 'Response submitted',
+};
+
+export const RFQ_EMAIL_STATUS_LABELS: Record<RfqEmailStatus, string> = {
+  NOT_SENT: 'Not sent',
+  PENDING: 'Sending…',
+  SENT: 'Sent',
+  FAILED: 'Failed',
+};
+
+/** RFQ Type options (shown as "RFQ Type"). */
 export const RFQ_NDA_LABELS: Record<RfqNdaScope, string> = {
   TECHNICAL: 'Technical',
   COMMERCIAL: 'Commercial',
   TECHNICAL_AND_COMMERCIAL: 'Technical and Commercial',
+  BUDGETARY: 'Budgetary',
 };
 
 export const rfqStatusLabel = (s: RfqStatus): string => RFQ_STATUS_LABELS[s] ?? s;
@@ -55,24 +85,42 @@ export interface RfqRequisitionRef {
   shortDescription: string | null;
 }
 
+/** RFQ numbers: letters / digits first, then letters, digits, spaces, - _ / . (max 50) — as the API checks. */
+export const RFQ_NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 \-_/.]{0,49}$/;
+
+/** Tooltip of the buyer's "Additional Qualification Documents" field. */
+export const RFQ_ADDITIONAL_QUALIFICATION_HINT = 'Specify any additional qualification documents that vendors must submit along with their RFQ response. '
+  + 'These requirements will be communicated to all selected vendors. Vendors should upload the requested documents as part of their response.';
+
+/** Where a price-schedule line came from. */
+export type RfqItemSource = 'MATERIAL_REQUISITION' | 'MATERIAL_MASTER';
+
+export const RFQ_ITEM_SOURCE_LABELS: Record<RfqItemSource, string> = {
+  MATERIAL_REQUISITION: 'Material Requisition',
+  MATERIAL_MASTER: 'Material Master',
+};
+
+/** Shown when a material is picked from the Material Master that a requisition line already brings. */
+export const RFQ_DUPLICATE_MATERIAL_MESSAGE = 'This material is already selected in the RFQ through a Material Requisition.';
+/** Shown when a requisition with no balance left is picked for a new RFQ. */
+export const RFQ_NO_BALANCE_MESSAGE = 'This Material Requisition is already In Progress / Closed. No balance quantity is available for a new RFQ.';
+
+/** A price-schedule line as the buyer wrote it (each vendor's prices are in its response). */
 export interface RfqItem {
   id: string;
   lineNumber: number;
-  requisitionId: string;
-  mrNumber: string;
-  requisitionItemId: string;
+  /** Absent on RFQs saved before Material Master lines existed (= MATERIAL_REQUISITION). */
+  source?: RfqItemSource;
+  /** Null for a Material Master line. */
+  requisitionId: string | null;
+  mrNumber: string | null;
+  requisitionItemId: string | null;
   materialId: string | null;
   itemCode: string;
   description: string;
   uom: string | null;
-  mrQuantity: number;
+  mrQuantity: number | null;
   rfqQuantity: number;
-  unitPrice: number | null;
-  totalPrice: number | null;
-  exchangeRate: number | null;
-  totalPriceUsd: number | null;
-  deliveryDuration: string | null;
-  remarks: string | null;
 }
 
 export interface RfqDocument {
@@ -87,6 +135,7 @@ export interface RfqDocument {
   sourceDocumentId: string | null;
   sourceMrNumber: string | null;
   vendorDocumentId: string | null;
+  rfqVendorId?: string | null;
   uploadedBy?: string | null;
   uploadedAt?: string | null;
 }
@@ -95,6 +144,8 @@ export interface RfqOtherCharge {
   id?: string;
   sequence?: number;
   title: string;
+  /** Optional — what the charge covers. */
+  description?: string | null;
   amount: number | null;
 }
 
@@ -108,6 +159,7 @@ export interface RfqChecklistItem {
   reason: string | null;
 }
 
+/** A compliance requirement of the revision (each vendor's answer is in its response). */
 export interface RfqCompliance {
   id: string | null;
   sequence: number;
@@ -115,13 +167,11 @@ export interface RfqCompliance {
   sourceRequisitionId: string | null;
   sourceMrNumber: string | null;
   requirement: string;
-  vendorResponse: string | null;
-  compliant: boolean | null;
-  remarks: string | null;
 }
 
 export interface RfqDeviation {
   id?: string;
+  category?: RfqDeviationCategory;
   sequence?: number;
   sourceDeviationId?: string | null;
   clauseNo: string;
@@ -130,16 +180,88 @@ export interface RfqDeviation {
   justification: string | null;
 }
 
+export interface RfqItemQuote {
+  rfqItemId: string;
+  bidStatus: RfqBidStatus | null;
+  unitPrice: number | null;
+  totalPrice: number | null;
+  exchangeRate: number | null;
+  totalPriceUsd: number | null;
+  deliveryDuration: string | null;
+  remarks: string | null;
+}
+
+export interface RfqComplianceAnswer {
+  rfqComplianceId: string;
+  vendorResponse: string | null;
+  compliant: boolean | null;
+  remarks: string | null;
+}
+
+/** The vendor's RFQ Acknowledgement Form, as submitted. */
+export interface RfqAcknowledgement {
+  participate: boolean;
+  willSubmitQuotation: boolean;
+  vendorName: string;
+  contactPerson: string;
+  email: string;
+  phone: string | null;
+  acknowledgedBy: string;
+  acknowledgedAt: string;
+  documents: RfqDocument[];
+}
+
+/** One vendor on a revision: its status, email delivery and totals. */
+export interface RfqVendorEntry {
+  id: string;
+  vendorId: string;
+  vendorCode: string | null;
+  vendorName: string;
+  vendorEmail: string | null;
+  vendorAddress: string | null;
+  sequence: number;
+  status: RfqVendorStatus;
+  emailStatus: RfqEmailStatus;
+  emailTo: string | null;
+  emailAttempts: number;
+  emailSentAt: string | null;
+  emailError: string | null;
+  acknowledgedAt: string | null;
+  respondedAt: string | null;
+  quotedCurrency: string | null;
+  quotedTotal: number | null;
+  quotedTotalUsd: number | null;
+  bidCount: number;
+  notToBidCount: number;
+}
+
+/** One vendor's full response. */
+export interface RfqVendorResponse extends RfqVendorEntry {
+  acknowledgement: RfqAcknowledgement | null;
+  quotes: RfqItemQuote[];
+  otherCharges: RfqOtherCharge[];
+  checklist: RfqChecklistItem[];
+  complianceAnswers: RfqComplianceAnswer[];
+  deviations: RfqDeviation[];
+  qualificationDocuments: RfqDocument[];
+}
+
 export interface RfqPermissions {
   viewer: RfqViewer;
   canEditBuyer: boolean;
   canEditCompliance: boolean;
   canEditVendor: boolean;
+  canAcknowledge: boolean;
   canIssue: boolean;
+  canCreateRevision: boolean;
+  canShare: boolean;
+  canResendEmail: boolean;
   allowedStatuses: RfqStatus[];
   canDelete: boolean;
   /** The signed-in user: documents they uploaded are theirs to change. */
   viewerEmail?: string;
+  /** The vendor's own rfq_vendors row (vendor viewer). */
+  rfqVendorId: string | null;
 }
 
 /** A workflow step (same shape as the requisition timeline). */
@@ -147,25 +269,31 @@ export type RfqHistoryEntry = WorkflowEvent;
 
 export interface RfqListItem {
   id: string;
+  masterId: string | null;
   code: string;
   rfqNumber: string;
   revisionNo: number;
+  isLatestRevision: boolean;
+  revisionCount: number;
   issueDate: string | null;
+  issuedAt: string | null;
   status: RfqStatus;
   projectId: string;
   projectCode: string | null;
   projectName: string | null;
   clientId: string | null;
   clientName: string | null;
-  vendorId: string | null;
-  vendorCode: string | null;
-  vendorName: string | null;
-  vendorEmail: string | null;
   subject: string | null;
   bidClosingDate: string | null;
   sealedBid: boolean;
+  ndaScope: RfqNdaScope | null;
   requisitions: RfqRequisitionRef[];
   itemCount: number;
+  vendorCount: number;
+  respondedCount: number;
+  /** Vendor list: the signed-in vendor's own status and row. */
+  myStatus: RfqVendorStatus | null;
+  myRfqVendorId: string | null;
   trackingId: string | null;
   createdBy: string | null;
   createdAt: string;
@@ -199,32 +327,42 @@ export interface RfqTextFields {
   insuranceRequirements: string | null;
   packingMarking: string | null;
   commercialDocumentation: string | null;
+  /** Vendor Qualification: additional documents the buyer asks every vendor for. */
+  additionalQualificationRequirements: string | null;
 }
 
 export type RfqTextField = keyof RfqTextFields;
 
+export interface RfqRevisionRef {
+  id: string;
+  revisionNo: number;
+  status: RfqStatus;
+  issuedAt: string | null;
+}
+
 export interface Rfq extends RfqListItem, RfqTextFields {
+  /** Where the price-schedule materials come from (RFQ Letter). Absent on older API responses. */
+  materialSource?: RfqItemSource;
+  latestRevisionId: string | null;
+  latestRevisionNo: number;
+  previousRevisionId: string | null;
+  supersededAt: string | null;
+  /** Every revision of this RFQ, newest first (buyer and readers). */
+  revisions: RfqRevisionRef[];
   contactName: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
-  ndaScope: RfqNdaScope | null;
-  vendorAddress: string | null;
-  quotedCurrency: string | null;
-  quotedAt: string | null;
-  quotedBy: string | null;
-  issuedAt: string | null;
   issuedBy: string | null;
   items: RfqItem[];
+  /** The buyer's package documents. */
   documents: RfqDocument[];
-  otherCharges: RfqOtherCharge[];
-  checklist: RfqChecklistItem[];
   compliances: RfqCompliance[];
-  deviations: RfqDeviation[];
-  quotedTotal: number | null;
-  quotedTotalUsd: number | null;
+  /** The vendors (a vendor sees only itself). */
+  vendors: RfqVendorEntry[];
+  /** The responses (a vendor sees only its own). */
+  responses: RfqVendorResponse[];
   history: RfqHistoryEntry[];
   permissions: RfqPermissions | null;
-  acknowledgement: RfqAcknowledgement | null;
   updatedBy: string | null;
 }
 
@@ -238,7 +376,7 @@ export interface RfqListPage {
   groups?: RfqGroupSummary[];
 }
 
-export type RfqGroupBy = 'vendor' | 'project';
+export type RfqGroupBy = 'project';
 
 export interface RfqGroupSummary {
   key: string | null;
@@ -246,23 +384,47 @@ export interface RfqGroupSummary {
   open: number;
 }
 
-// ── RFQ Acknowledgement Form ─────────────────────────────────────
-
-export interface RfqAcknowledgement {
-  id: string;
-  participate: boolean;
-  willSubmitQuotation: boolean;
-  vendorName: string;
-  contactPerson: string;
-  email: string;
-  phone: string | null;
-  acknowledgedBy: string;
-  acknowledgedAt: string;
-  documents: RfqDocument[];
+/** An RFQ and all its revisions (Revision History). */
+export interface RfqRevisionHistory {
+  masterId: string;
+  rfqNumber: string;
+  code: string;
+  latestRevisionId: string;
+  latestRevisionNo: number;
+  revisions: RfqListItem[];
+  canCreateRevision: boolean;
 }
+
+// ── Share Response ─────────────────────────────────────────────────
+
+export interface RfqShareRecipient {
+  userId: string;
+  name: string;
+  email: string;
+  roles: string[];
+}
+
+export interface RfqShareRequest {
+  userIds: string[];
+  includePrices: boolean;
+  message: string | null;
+}
+
+export interface RfqShareResult {
+  shareId: string;
+  includePrices: boolean;
+  sent: string[];
+  failed: string[];
+}
+
+// ── RFQ Acknowledgement Form ─────────────────────────────────────
 
 export interface RfqAcknowledgementForm {
   rfqId: string;
+  rfqVendorId: string | null;
+  vendorStatus: RfqVendorStatus | null;
+  /** RFQ Type. */
+  ndaScope: RfqNdaScope | null;
   rfqNumber: string;
   revisionNo: number;
   subject: string | null;
@@ -306,6 +468,36 @@ export interface RfqRequisitionOption {
   itemCount: number;
   documentCount: number;
   approvedAt: string | null;
+  /** Requested quantity over all lines. */
+  requestedQty?: number;
+  /** Reserved by issued RFQs. */
+  inProgressQty?: number;
+  /** Still open for a new RFQ (this RFQ's own reservation excluded). */
+  balanceQty?: number;
+  openItemCount?: number;
+  /** No line has a balance left. */
+  fullyAllocated?: boolean;
+}
+
+/** A Material Master row offered for the price schedule. */
+export interface RfqMaterialOption {
+  materialId: string;
+  code: string;
+  description: string;
+  groupName: string | null;
+  /** Material category, shown as Commodity. */
+  categoryName: string | null;
+  uom: string | null;
+  manufacturerName: string | null;
+  manufacturerPartNumber: string | null;
+}
+
+export interface RfqMaterialOptionPage {
+  items: RfqMaterialOption[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export interface RfqSourceItem {
@@ -318,9 +510,15 @@ export interface RfqSourceItem {
   description: string;
   uom: string | null;
   mrQuantity: number;
-  /** Already in other (not cancelled) RFQs. */
+  /** Stock on hand (not tracked yet: 0). */
+  stockOnHand?: number;
+  /** In Progress: reserved by other issued RFQs (drafts reserve nothing). */
   quotedElsewhere: number;
-  /** Still open for an RFQ. */
+  /** On purchase orders (no PO module yet: 0). */
+  ordered?: number;
+  /** In other draft RFQs — informational. */
+  draftQty?: number;
+  /** Still open: requested − stock − in progress − ordered. */
   balance: number;
 }
 
@@ -388,6 +586,8 @@ export interface RfqDefaults {
   contactEmail: string | null;
   contactPhone: string | null;
   otherChargeTypes: string[];
+  /** The number a new RFQ will most likely get (not reserved). */
+  nextRfqNumber?: string;
 }
 
 // ── Requests ───────────────────────────────────────────────────────
@@ -406,26 +606,32 @@ export interface RfqDocumentRequest {
 
 export interface RfqSaveRequest extends Partial<RfqTextFields> {
   rfqNumber?: string | null;
-  revisionNo?: number;
   projectId?: string;
   clientId?: string | null;
   bidClosingDate?: string | null;
   sealedBid?: boolean;
   ndaScope?: RfqNdaScope | null;
-  vendorId?: string | null;
+  materialSource?: RfqItemSource;
+  /** The selected vendors, in order. */
+  vendorIds?: string[];
   requisitionIds?: string[];
-  items?: Array<{ requisitionItemId: string; rfqQuantity: number }>;
+  items?: Array<{ source: RfqItemSource; requisitionItemId?: string | null; materialId?: string | null; rfqQuantity: number }>;
   compliances?: Array<{ id?: string; requirement: string; sourceComplianceId?: string | null }>;
   documents?: RfqDocumentRequest[];
 }
 
 export interface RfqVendorResponseRequest {
   quotedCurrency?: string | null;
-  items?: Array<{ id: string; unitPrice: number | null; exchangeRate: number | null; deliveryDuration: string | null; remarks: string | null }>;
-  otherCharges?: Array<{ title: string; amount: number }>;
+  items?: Array<{
+    id: string; bidStatus: RfqBidStatus | null; unitPrice: number | null; exchangeRate: number | null;
+    deliveryDuration: string | null; remarks: string | null;
+  }>;
+  otherCharges?: Array<{ title: string; description?: string | null; amount: number }>;
   checklist?: Array<{ key: string; provided: boolean | null; reason: string | null }>;
   compliances?: Array<{ id: string; vendorResponse: string | null; compliant: boolean | null; remarks: string | null }>;
-  deviations?: Array<{ clauseNo: string; rfqRequirement: string; vendorDeviation: boolean; justification: string | null }>;
+  deviations?: Array<{
+    category: RfqDeviationCategory; clauseNo: string; rfqRequirement: string; vendorDeviation: boolean; justification: string | null;
+  }>;
   qualificationDocuments?: RfqDocumentRequest[];
   submit?: boolean;
 }
@@ -439,6 +645,8 @@ export interface RfqQueryParams {
   status?: RfqStatus;
   projectId?: string;
   groupBy?: RfqGroupBy;
+  /** Vendor list: only RFQs where my own status is this. */
+  vendorStatus?: RfqVendorStatus;
 }
 
 // ── Tab field metadata ─────────────────────────────────────────────
@@ -453,7 +661,7 @@ export interface RfqTextFieldDef {
 
 export const SCOPE_FIELDS: RfqTextFieldDef[] = [
   { key: 'scopeDescription', label: 'Description of Items / Services', placeholder: 'Describe the items or services to be supplied', rows: 4 },
-  { key: 'scopeQuantityNotes', label: 'Quantity & Unit of Measurement', placeholder: 'e.g. As per the price schedule; quantities are indicative', rows: 2 },
+  // Quantity and UOM are on the Price Schedule, not here.
   { key: 'deliveryLocation', label: 'Delivery Location', placeholder: 'e.g. Project site, Plot 12, Jebel Ali Industrial Area', rows: 2 },
   { key: 'deliverySchedule', label: 'Delivery Schedule', placeholder: 'e.g. Within 8 weeks from purchase order', rows: 2 },
 ];

@@ -32,6 +32,7 @@
         <div><dt>Issued</dt><dd>{{ f.issuedAt ? (f.issuedAt | date: 'medium') : (f.issueDate ? (f.issueDate | date: 'mediumDate') : '—') }}</dd></div>
         <div><dt>Bid Closing Date</dt><dd><strong>{{ f.bidClosingDate ? (f.bidClosingDate | date: 'mediumDate') : '—' }}</strong></dd></div>
         <div><dt>Sealed Bid</dt><dd>{{ f.sealedBid ? 'Yes' : 'No' }}</dd></div>
+        <div><dt>RFQ Type</dt><dd>{{ bidType(f.ndaScope) }}</dd></div>
         <div><dt>Buyer</dt><dd>{{ f.buyerName || '—' }}@if (f.buyerEmail) { <br /><span class="ak-muted">{{ f.buyerEmail }}</span> }@if (f.buyerPhone) { · <span class="ak-muted">{{ f.buyerPhone }}</span> }</dd></div>
       </dl>
     </section>
@@ -58,8 +59,7 @@
     <section class="ak-card">
       <h2 class="ak-section">1. Acknowledgement document</h2>
       <app-rfq-documents [(documents)]="documents" section="ACKNOWLEDGEMENT" title="Documents" [editable]="edit"
-        emptyText="Upload the signed acknowledgement document." />
-      @if (err['documents']) { <div class="ak-error"><mat-icon>error_outline</mat-icon> {{ err['documents'] }}</div> }
+        emptyText="Upload the signed acknowledgement document (optional)." />
 
       <h2 class="ak-section">2. Vendor must confirm participation</h2>
       <mat-radio-group class="ak-radios" [class.ak-radios--error]="!!err['participate']" [value]="participate()"

@@ -14,7 +14,7 @@
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'ACKNOWLEDGED'" (click)="setStage('ACKNOWLEDGED')">
         <span class="vl-stat__n">{{ s.acknowledged }}</span><span>Response due</span>
       </button>
-      <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'QUOTED'" (click)="setStage('QUOTED')">
+      <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'RESPONDED'" (click)="setStage('RESPONDED')">
         <span class="vl-stat__n">{{ s.responded }}</span><span>Response submitted</span>
       </button>
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'all'" (click)="setStage('all')">
@@ -70,7 +70,7 @@
             <th mat-header-cell *matHeaderCellDef>RFQ No.</th>
             <td mat-cell *matCellDef="let r">
               <span class="pl-code">{{ r.rfqNumber }}</span>
-              @if (r.revisionNo) { <span class="rl-rev">Rev {{ r.revisionNo }}</span> }
+              <span class="rl-rev">Rev {{ r.revisionNo }}</span>
               @if (r.issueDate) { <div class="rl-sub">Issued {{ r.issueDate | date: 'mediumDate' }}</div> }
             </td>
           </ng-container>
@@ -99,7 +99,10 @@
           <ng-container matColumnDef="status">
             <th mat-header-cell *matHeaderCellDef>Status</th>
             <td mat-cell *matCellDef="let r">
-              <mat-chip [class]="statusClass(r.status)" [matTooltip]="statusHint(r.status)">{{ statusLabel(r.status) }}</mat-chip>
+              <span [class]="myStatusClass(r.myStatus)">{{ myStatusLabel(r.myStatus) }}</span>
+              @if (r.status !== 'ISSUED') {
+                <div class="rl-sub"><mat-chip [class]="statusClass(r.status)" [matTooltip]="statusHint(r.status)">{{ statusLabel(r.status) }}</mat-chip></div>
+              }
             </td>
           </ng-container>
           <ng-container matColumnDef="action">

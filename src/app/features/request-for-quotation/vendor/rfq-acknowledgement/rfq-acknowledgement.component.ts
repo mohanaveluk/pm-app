@@ -17,7 +17,7 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/co
 import { VendorRfqAccessService } from '../../../../core/rbac/vendor-rfq-access.service';
 import { RfqService } from '../../services/rfq.service';
 import { RfqDocumentsComponent } from '../../components/rfq-documents/rfq-documents.component';
-import { RFQ_STATUS_HINTS, RfqAcknowledgementForm, RfqDocument, RfqStatus, rfqStatusLabel } from '../../models/rfq.model';
+import { RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RfqAcknowledgementForm, RfqDocument, RfqNdaScope, RfqStatus, rfqStatusLabel } from '../../models/rfq.model';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -69,7 +69,6 @@ export class RfqAcknowledgementComponent implements OnInit {
 
   protected readonly errors = computed(() => {
     const e: Record<string, string> = {};
-    if (!this.documents().some((d) => d.section === 'ACKNOWLEDGEMENT')) e['documents'] = 'Upload the acknowledgement document';
     if (this.participate() == null) e['participate'] = 'Confirm whether you will participate';
     if (!this.vendorName().trim()) e['vendorName'] = 'Enter the vendor name';
     if (!this.contactPerson().trim()) e['contactPerson'] = 'Enter the contact person';
@@ -182,6 +181,7 @@ export class RfqAcknowledgementComponent implements OnInit {
   protected backToList(): void { void this.router.navigate(['/vendor-rfqs']); }
 
   protected statusText(s: RfqStatus): string { return rfqStatusLabel(s); }
+  protected bidType(v: RfqNdaScope | null): string { return v ? RFQ_NDA_LABELS[v] : '—'; }
   protected statusHint(s: RfqStatus): string { return RFQ_STATUS_HINTS[s]; }
   protected statusClass(s: RfqStatus): string { return `status-chip rfq-status rfq-status--${s.toLowerCase()}`; }
 

@@ -13,6 +13,25 @@
 
   th { padding: 9px 8px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
   td { padding: 7px 8px; vertical-align: top; }
+
+  // Every row and column ruled, like the global mat-table grid (which styles
+  // mat-table cells only — these are plain cells). The frame and rounded
+  // corners come from table.pl-grid-table.
+  > thead > tr > th,
+  > tbody > tr > td,
+  > tfoot > tr > td {
+    border-right: 1px solid #000;
+    border-bottom: 1px solid #000;
+    align-content: center;
+
+    &:last-child { border-right: 0;}
+  }
+  > thead > tr > th { background: #f7f9fc; }
+  > tbody:last-child > tr:last-child > td,
+  > tfoot > tr:last-child > td { border-bottom: 0; }
+
+  // Numbers line up on the right.
+  th.rg-num, td.rg-num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 
 .rg-sr { width: 48px; text-align: center; color: #7d93ad; }

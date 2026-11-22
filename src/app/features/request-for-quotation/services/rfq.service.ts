@@ -3,8 +3,9 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, lastValueFrom } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
-  ApiEnvelope, Rfq, RfqAcknowledgementForm, RfqAcknowledgementRequest, RfqDefaults, RfqListPage, RfqQueryParams, RfqRequisitionContent, RfqRequisitionOption,
-  RfqSaveRequest, RfqStatus, RfqVendorDocument, RfqVendorOption, RfqVendorResponseRequest,
+  ApiEnvelope, Rfq, RfqAcknowledgementForm, RfqAcknowledgementRequest, RfqDefaults, RfqListPage, RfqQueryParams,
+  RfqMaterialOptionPage, RfqRequisitionContent, RfqRequisitionOption, RfqRevisionHistory, RfqSaveRequest, RfqShareRecipient, RfqShareRequest,
+  RfqShareResult, RfqStatus, RfqVendorDocument, RfqVendorEntry, RfqVendorOption, RfqVendorResponseRequest,
 } from '../models/rfq.model';
 
 /** Thin HTTP layer over RfqController (pm-api /rfqs). */
@@ -21,6 +22,7 @@ export class RfqService {
     if (params.status) p = p.set('status', params.status);
     if (params.projectId) p = p.set('projectId', params.projectId);
     if (params.groupBy) p = p.set('groupBy', params.groupBy);
+    if (params.vendorStatus) p = p.set('vendorStatus', params.vendorStatus);
     return this.http.get<ApiEnvelope<RfqListPage>>(this.baseUrl, { params: p });
   }
 
@@ -33,10 +35,11 @@ export class RfqService {
   }
 
   /** Approved requisitions (optionally of one project). */
-  getRequisitionOptions(projectId?: string | null, search?: string): Observable<ApiEnvelope<RfqRequisitionOption[]>> {
+  getRequisitionOptions(projectId?: string | null, search?: string, excludeRfqId?: string | null): Observable<ApiEnvelope<RfqRequisitionOption[]>> {
     let p = new HttpParams();
     if (projectId) p = p.set('projectId', projectId);
     if (search) p = p.set('search', search);
+    if (excludeRfqId) p = p.set('excludeRfqId', excludeRfqId);
     return this.http.get<ApiEnvelope<RfqRequisitionOption[]>>(`${this.baseUrl}/requisition-options`, { params: p });
   }
 
@@ -47,20 +50,51 @@ export class RfqService {
     return this.http.get<ApiEnvelope<RfqRequisitionContent>>(`${this.baseUrl}/requisition-content`, { params: p });
   }
 
+  /** Material Master rows for the price schedule (code, description, group, commodity, manufacturer), paged. */
+  getMaterialOptions(search: string, page = 1, limit = 10): Observable<ApiEnvelope<RfqMaterialOptionPage>> {
+    let p = new HttpParams().set('page', page).set('limit', limit);
+    if (search.trim()) p = p.set('search', search.trim());
+    return this.http.get<ApiEnvelope<RfqMaterialOptionPage>>(`${this.baseUrl}/material-options`, { params: p });
+  }
+
   getVendorOptions(search?: string): Observable<ApiEnvelope<RfqVendorOption[]>> {
     let p = new HttpParams();
     if (search) p = p.set('search', search);
     return this.http.get<ApiEnvelope<RfqVendorOption[]>>(`${this.baseUrl}/vendor-options`, { params: p });
   }
 
-  /** A vendor's Vendor Master documents (buyer, before the RFQ is saved). */
-  getVendorMasterDocuments(vendorId: string): Observable<ApiEnvelope<RfqVendorDocument[]>> {
-    return this.http.get<ApiEnvelope<RfqVendorDocument[]>>(`${this.baseUrl}/vendors/${vendorId}/documents`);
-  }
-
-  /** The Vendor Master documents of the RFQ's vendor. */
+  /** Vendor: my Vendor Master documents (always included in my response). */
   getVendorDocuments(id: string): Observable<ApiEnvelope<RfqVendorDocument[]>> {
     return this.http.get<ApiEnvelope<RfqVendorDocument[]>>(`${this.baseUrl}/${id}/vendor-documents`);
+  }
+
+  // ── Revisions ────────────────────────────────────────────────────
+
+  /** Revision History: every revision of the RFQ that `id` belongs to, newest first. */
+  getRevisionHistory(id: string): Observable<ApiEnvelope<RfqRevisionHistory>> {
+    return this.http.get<ApiEnvelope<RfqRevisionHistory>>(`${this.baseUrl}/${id}/revisions`);
+  }
+
+  /** New Version: the next revision (draft) from the latest issued one. */
+  createRevision(id: string): Observable<ApiEnvelope<Rfq>> {
+    return this.http.post<ApiEnvelope<Rfq>>(`${this.baseUrl}/${id}/revisions`, {});
+  }
+
+  // ── Vendors & sharing ────────────────────────────────────────────
+
+  /** Sends the RFQ email to one vendor again. */
+  resendVendorEmail(id: string, rfqVendorId: string): Observable<ApiEnvelope<RfqVendorEntry>> {
+    return this.http.post<ApiEnvelope<RfqVendorEntry>>(`${this.baseUrl}/${id}/vendors/${rfqVendorId}/resend`, {});
+  }
+
+  /** Material requisition users a vendor response can be shared with. */
+  getShareRecipients(id: string): Observable<ApiEnvelope<RfqShareRecipient[]>> {
+    return this.http.get<ApiEnvelope<RfqShareRecipient[]>>(`${this.baseUrl}/${id}/share-recipients`);
+  }
+
+  /** Shares one vendor's response (prices only when includePrices — enforced by the API). */
+  shareResponse(id: string, rfqVendorId: string, request: RfqShareRequest): Observable<ApiEnvelope<RfqShareResult>> {
+    return this.http.post<ApiEnvelope<RfqShareResult>>(`${this.baseUrl}/${id}/vendors/${rfqVendorId}/share`, request);
   }
 
   uploadDocument(file: File): Observable<{ message: string; url: string }> {

@@ -1,9 +1,23 @@
 // ── Workspace chrome (header / footer / states) ──────────────────────
 
+// The wizard fills the layout's page area: header at the top, footer pinned at
+// the bottom, and only the step content scrolls — so the footer keeps the same
+// position on every step, however short or long the step is.
+:host {
+  display: block;
+  height: 100%;
+}
+
 .pw-page {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
+  min-height: 420px;
+
+  // Everything but the stepper keeps its natural height.
+  > * { flex: 0 0 auto; }
 }
 
 // ── Persistent summary header ────────────────────────────────────────
@@ -127,13 +141,33 @@
 
 // ── Stepper ──────────────────────────────────────────────────────────
 
+.pw-page > .pw-stepper {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .pw-stepper {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--body-bg);
 
+  // Header rail fixed; the step content takes the rest and scrolls on its own.
+  ::ng-deep .mat-horizontal-stepper-wrapper {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  ::ng-deep .mat-horizontal-stepper-header-container { flex: 0 0 auto; }
+
   ::ng-deep .mat-horizontal-content-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
     padding: 16px;
   }
 
@@ -170,9 +204,7 @@
 // ── Footer ───────────────────────────────────────────────────────────
 
 .pw-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -275,6 +307,10 @@
 }
 
 @media print {
+  // Print the whole step, not just the visible part of the scroll area.
+  :host, .pw-page { height: auto; }
+  .pw-stepper ::ng-deep .mat-horizontal-content-container { overflow: visible; }
+
   .pw-footer,
   .pw-stepper ::ng-deep .mat-horizontal-stepper-header-container {
     display: none !important;

@@ -1,0 +1,83 @@
+<h2 mat-dialog-title class="mp-title">
+  <mat-icon>inventory_2</mat-icon>
+  Add materials from the Material Master
+</h2>
+
+<mat-dialog-content class="mp-content">
+  <div class="mp-bar">
+    <div class="mp-search">
+      <mat-icon>search</mat-icon>
+      <input type="search" placeholder="Search by material code, description, group or commodity…" aria-label="Search materials"
+        (input)="onSearch($event)" />
+    </div>
+    <span class="mp-count">{{ pickedCount() }} selected</span>
+    @if (pickedCount()) { <button mat-button type="button" (click)="clearPicked()">Clear</button> }
+  </div>
+
+  @if (alert()) {
+    <div class="mp-alert" role="alert">
+      <mat-icon>warning_amber</mat-icon>
+      <span>{{ alert() }}</span>
+      <button mat-icon-button type="button" aria-label="Dismiss" (click)="alert.set(null)"><mat-icon>close</mat-icon></button>
+    </div>
+  }
+
+  <div class="rg-scroll mp-table-wrap">
+    <table class="pl-grid-table rg-table mp-table" aria-label="Material Master">
+      <thead>
+        <tr>
+          <th class="mp-check">
+            <mat-checkbox [checked]="allPageSelected()" [indeterminate]="somePageSelected()" [disabled]="!selectablePageRows().length"
+              (change)="toggleAll($event.checked)" aria-label="Select all materials on this page" />
+          </th>
+          <th>Material Code</th>
+          <th style="min-width: 240px">Description</th>
+          <th>Material Group</th>
+          <th>Commodity</th>
+          <th>UOM</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (loading()) {
+          <tr><td class="rg-empty" colspan="6"><mat-spinner diameter="28" /><span>Loading materials…</span></td></tr>
+        } @else if (error()) {
+          <tr><td class="rg-empty" colspan="6"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></td></tr>
+        } @else {
+          @for (m of rows(); track m.materialId) {
+            @let on = onRfq(m.materialId);
+            <tr [class.mp-row--on]="!!on" [class.mp-row--picked]="isPicked(m.materialId)">
+              <td class="mp-check">
+                <mat-checkbox [checked]="!!on || isPicked(m.materialId)" (change)="toggle(m, $event.checked)"
+                  [matTooltip]="on ? (on === 'MATERIAL_REQUISITION' ? 'Already on the RFQ through a Material Requisition' : 'Already on the RFQ') : ''"
+                  [attr.aria-label]="'Select ' + m.code" />
+              </td>
+              <td class="rw-mono">{{ m.code }}</td>
+              <td>
+                {{ m.description }}
+                @if (m.manufacturerName || m.manufacturerPartNumber) {
+                  <div class="mp-muted">{{ m.manufacturerName }}@if (m.manufacturerPartNumber) { · {{ m.manufacturerPartNumber }} }</div>
+                }
+                @if (on) { <div class="mp-on">{{ on === 'MATERIAL_REQUISITION' ? 'On the RFQ (Material Requisition)' : 'On the RFQ' }}</div> }
+              </td>
+              <td>{{ m.groupName || '—' }}</td>
+              <td>{{ m.categoryName || '—' }}</td>
+              <td>{{ m.uom || '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td class="rg-empty" colspan="6"><mat-icon>search_off</mat-icon><span>No materials match{{ search() ? ' "' + search() + '"' : '' }}.</span></td></tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <mat-paginator [length]="total()" [pageIndex]="page() - 1" [pageSize]="limit()" [pageSizeOptions]="pageSizes"
+    (page)="onPage($event)" showFirstLastButtons aria-label="Material pages" />
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="!pickedCount()" (click)="add()">
+    <mat-icon>add</mat-icon> Add {{ pickedCount() || '' }} material{{ pickedCount() === 1 ? '' : 's' }}
+  </button>
+</mat-dialog-actions>

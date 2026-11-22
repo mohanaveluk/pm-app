@@ -10,26 +10,25 @@
   } @else {
     @let h = header();
     @let buyer = buyerEditable();
-    @let vendorEdit = vendorEditable();
     @let r = rfq();
+    @let perm = permissions();
 
     <!-- ── Header ─────────────────────────────────────────────────── -->
     <header class="rw-header">
       <div class="rw-header__main">
-        <button mat-icon-button matTooltip="Back to RFQs" aria-label="Back to RFQs" (click)="backToList()">
-          <mat-icon>arrow_back</mat-icon>
-        </button>
+        <button mat-icon-button matTooltip="Back to RFQs" aria-label="Back to RFQs" (click)="backToList()"><mat-icon>arrow_back</mat-icon></button>
         <div>
-          <div class="rw-eyebrow">Request for Quotation{{ isVendor() ? ' — for your quotation' : '' }}</div>
+          <div class="rw-eyebrow">Request for Quotation</div>
           <h1 class="rw-title">
-            @if (r) { <span class="rw-code">{{ r.rfqNumber }}</span> @if (r.revisionNo) { <span class="rw-rev">Rev {{ r.revisionNo }}</span> } }
+            @if (r) { <span class="rw-code">{{ r.rfqNumber }}</span> }
             @else { <span class="rw-code rw-code--new">NEW RFQ</span> }
+            <span class="rw-rev" [class.rw-rev--latest]="!r || r.isLatestRevision">Rev {{ revisionNo() }}</span>
             <span class="rw-desc">{{ h.subject || '' }}</span>
           </h1>
           @if (r) {
             <div class="rw-meta">
               {{ r.projectCode }} — {{ r.projectName }}
-              @if (r.vendorName) { · {{ r.vendorName }} }
+              · {{ r.vendorCount }} vendor{{ r.vendorCount === 1 ? '' : 's' }}
               @if (r.bidClosingDate) { · Bid closes {{ r.bidClosingDate | date: 'mediumDate' }} }
               @if (r.trackingId) { · <span class="rw-mono">{{ r.trackingId }}</span> }
             </div>
@@ -43,18 +42,27 @@
         @if (mode() === 'view' && r && (r.permissions?.canEditBuyer || r.permissions?.canEditCompliance)) {
           <button mat-stroked-button color="primary" (click)="edit()"><mat-icon>edit</mat-icon> Edit</button>
         }
-        @if (r && canDownload(r.status)) {
-          <button mat-stroked-button (click)="downloadPdf(r)" [disabled]="downloading() === r.id" matTooltip="Download the RFQ as a PDF">
-            @if (downloading() === r.id) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
+        @if (r && perm.canCreateRevision) {
+          <button mat-flat-button color="primary" (click)="newVersion()" [disabled]="saving()"
+            matTooltip="Create the next revision from this one — same RFQ number, revision + 1">
+            <mat-icon>library_add</mat-icon> New Version
+          </button>
+        }
+        @if (r && r.revisions.length > 1) {
+          <button mat-stroked-button (click)="history()" matTooltip="Every revision of this RFQ">
+            <mat-icon>history</mat-icon> History ({{ r.revisions.length }})
+          </button>
+        }
+        @if (r && canDownload()) {
+          <button mat-stroked-button (click)="downloadPdf()" [disabled]="downloading()" matTooltip="Download this revision as a PDF">
+            @if (downloading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
             Download PDF
           </button>
         }
-        @if (r && permissions().allowedStatuses.length) {
-          <button mat-stroked-button [matMenuTriggerFor]="statusMenu" [disabled]="saving()">
-            <mat-icon>swap_horiz</mat-icon> Status
-          </button>
+        @if (r && perm.allowedStatuses.length) {
+          <button mat-stroked-button [matMenuTriggerFor]="statusMenu" [disabled]="saving()"><mat-icon>swap_horiz</mat-icon> Status</button>
           <mat-menu #statusMenu="matMenu">
-            @for (s of permissions().allowedStatuses; track s) {
+            @for (s of perm.allowedStatuses; track s) {
               <button mat-menu-item (click)="changeStatus(s)" [class.rw-danger]="s === 'CANCELLED'">
                 <mat-icon>{{ s === 'CANCELLED' ? 'cancel' : 'task_alt' }}</mat-icon>
                 {{ s === 'CANCELLED' ? 'Cancel RFQ' : 'Mark ' + statusText(s) }}
@@ -65,45 +73,56 @@
       </div>
     </header>
 
-    @if (isVendor() && !vendorEdit && r) {
-      <div class="rw-note"><mat-icon>lock</mat-icon> This RFQ is {{ statusText(r.status).toLowerCase() }} — your quotation can no longer change.</div>
+    @if (r && !r.isLatestRevision) {
+      <div class="rw-note rw-note--old">
+        <mat-icon>history</mat-icon>
+        <span class="rw-grow">
+          This is Rev {{ r.revisionNo }} — an older revision, shown read-only{{ r.status === 'SUPERSEDED' ? ' (superseded)' : '' }}.
+          The latest is Rev {{ r.latestRevisionNo }}.
+        </span>
+        <button mat-stroked-button (click)="openLatest()"><mat-icon>open_in_new</mat-icon> Open Rev {{ r.latestRevisionNo }}</button>
+      </div>
     }
     @if (!buyer && complianceEditable() && r) {
-      <div class="rw-note"><mat-icon>info</mat-icon> This RFQ has been issued — only its compliance requirements can still change.</div>
+      <div class="rw-note"><mat-icon>info</mat-icon> This revision has been issued — only its compliance requirements can still change. Use New Version to change anything else.</div>
     }
 
-    <!-- Reused blocks -->
+    <!-- ── Reused blocks ─────────────────────────────────────────── -->
+    <ng-template #info let-text="text">
+      <mat-icon class="rw-info" [matTooltip]="text" matTooltipPosition="above" tabindex="0" [attr.aria-label]="text">info_outline</mat-icon>
+    </ng-template>
+
     <ng-template #mrPicker>
       <div class="rw-mr">
         @if (buyer) {
           <mat-form-field appearance="outline" class="rw-mr__field" subscriptSizing="dynamic">
             <mat-label>Material Requisitions (approved)</mat-label>
-            <mat-select multiple [value]="requisitionIds()" (selectionChange)="onRequisitionsChange($event.value)"
-              [disabled]="!h.projectId || contentLoading()">
+            <mat-select multiple [value]="requisitionIds()" (selectionChange)="onRequisitionsChange($event.value)" [disabled]="contentLoading()">
               <mat-option class="select-search-option" [value]="null">
-                <input class="select-search" placeholder="Search by MR number or description…" [value]="requisitionSearch()"
+                <input class="select-search" placeholder="Search by MR number, description or project…" [value]="requisitionSearch()"
                   (input)="requisitionSearch.set(valueOf($event))" (click)="stop($event)" (keydown)="stop($event)" />
               </mat-option>
               @for (o of visibleRequisitions(); track o.id) {
-                <mat-option [value]="o.id">
+                <mat-option [value]="o.id" [disabled]="o.otherProject" [class.rw-opt--closed]="o.fullyAllocated">
                   {{ requisitionLabel(o.mrNumber, o.shortDescription, o.itemCount) }}
+                  @if (o.fullyAllocated) { <span class="rw-closed"> · In Progress / Closed — no balance</span> }
+                  @else if (o.balanceQty != null && o.requestedQty) { <span class="rw-muted"> · Balance {{ o.balanceQty | number: '1.0-3' }} of {{ o.requestedQty | number: '1.0-3' }}</span> }
+                  @if (!h.projectId || o.otherProject) { <span class="rw-muted"> · {{ o.projectCode }} {{ o.projectName }}</span> }
                 </mat-option>
               } @empty {
-                <mat-option disabled>No approved requisitions for this project</mat-option>
+                <mat-option disabled>No approved requisitions</mat-option>
               }
             </mat-select>
-            @if (!h.projectId) { <mat-hint>Choose the project first</mat-hint> }
-            @else if (contentLoading()) { <mat-hint>Loading the requisitions' items…</mat-hint> }
+            <ng-container matSuffix [ngTemplateOutlet]="info"
+              [ngTemplateOutletContext]="{ text: 'One project per RFQ: the first requisition chosen sets the project; requisitions of other projects cannot be added. Only quantities still open (requested − in progress on issued RFQs) can be quoted; a requisition with no balance cannot be added.' }" />
           </mat-form-field>
         }
         <div class="rw-chips">
           @for (m of selectedRequisitions(); track m.id) {
             <span class="rw-chip">
-              <strong>{{ m.mrNumber }}</strong> - {{ m.shortDescription || 'No short description' }}@if (m.itemCount != null) { - {{ m.itemCount }} item{{ m.itemCount === 1 ? '' : 's' }} }
+              <strong>{{ m.mrNumber }}</strong> - {{ m.shortDescription || 'No short description' }}@if (m.itemCount != null) { - {{ m.itemCount }} item{{ m.itemCount === 1 ? '' : 's' }} }@if (buyer && m.balanceQty != null && m.requestedQty) { <span class="rw-muted"> · balance {{ m.balanceQty | number: '1.0-3' }}</span> }
               @if (buyer) {
-                <button type="button" class="rw-chip__x" [attr.aria-label]="'Remove ' + m.mrNumber" (click)="removeRequisition(m.id)">
-                  <mat-icon>close</mat-icon>
-                </button>
+                <button type="button" class="rw-chip__x" [attr.aria-label]="'Remove ' + m.mrNumber" (click)="removeRequisition(m.id)"><mat-icon>close</mat-icon></button>
               }
             </span>
           } @empty {
@@ -125,45 +144,71 @@
       </div>
     </ng-template>
 
-    <!-- ── Tabs ───────────────────────────────────────────────────── -->
-    <mat-tab-group class="rw-tabs" [selectedIndex]="tabIndex()" (selectedIndexChange)="tabIndex.set($event)"
-      animationDuration="0ms" mat-stretch-tabs="false">
+    <!-- Which vendor's response the response tabs show -->
+    <ng-template #responsePicker>
+      @if (responses().length) {
+        <div class="rw-respick">
+          <mat-form-field appearance="outline" class="rw-respick__field" subscriptSizing="dynamic">
+            <mat-label>Vendor response</mat-label>
+            <mat-select [value]="selectedResponse()?.id" (selectionChange)="selectedResponseId.set($event.value)">
+              @for (x of responses(); track x.id) {
+                <mat-option [value]="x.id">{{ x.vendorName }} — {{ vendorStatusText(x.status) }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          @if (selectedResponse(); as s) {
+            <span [class]="vendorStatusClass(s.status)">{{ vendorStatusText(s.status) }}</span>
+            @if (s.respondedAt) { <span class="rw-muted">Submitted {{ s.respondedAt | date: 'medium' }}</span> }
+            @if (perm.canShare && s.status === 'RESPONDED') {
+              <button mat-stroked-button color="primary" type="button" (click)="openShare(s)"><mat-icon>share</mat-icon> Share Response</button>
+            }
+          }
+        </div>
+      } @else {
+        <div class="rw-empty"><mat-icon>storefront</mat-icon> {{ r?.status === 'DRAFT' || !r ? 'Vendors answer here once the RFQ is issued.' : 'No vendor responses yet.' }}</div>
+      }
+    </ng-template>
 
-      <!-- 1. RFQ Letter -->
+    <!-- ── Tabs ───────────────────────────────────────────────────── -->
+    <mat-tab-group class="rw-tabs" [selectedIndex]="tabIndex()" (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false">
+
+      <!-- RFQ Letter -->
       <mat-tab label="RFQ Letter">
         <section class="rw-section">
           <div class="rw-grid">
-            <mat-form-field appearance="outline">
+            @let le = visibleLetterErrors();
+            <mat-form-field appearance="outline" [class.rw-field--error]="!!le.rfqNumber">
               <mat-label>RFQ No.</mat-label>
-              <input matInput [readonly]="!buyer" maxlength="50" [value]="h.rfqNumber" (input)="patch({ rfqNumber: valueOf($event) })"
-                [placeholder]="buyer ? 'Leave empty to generate it' : ''" />
-              @if (buyer && !r) { <mat-hint>Generated when saved, or enter your own</mat-hint> }
+              <input matInput [readonly]="!rfqNumberEditable()" maxlength="50" [required]="buyer" [value]="h.rfqNumber"
+                (input)="patch({ rfqNumber: valueOf($event) })" [attr.aria-invalid]="!!le.rfqNumber" />
+              <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: rfqNumberEditable()
+                ? 'Mandatory. The generated number is filled in — keep it or enter your own. It stays the same on every revision.'
+                : 'The RFQ number stays the same on every revision.' }" />
+              @if (le.rfqNumber) { <mat-hint class="rw-err">{{ le.rfqNumber }}</mat-hint> }
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Revision No.</mat-label>
-              <input matInput type="number" min="0" [readonly]="!buyer" [value]="h.revisionNo"
-                (input)="patch({ revisionNo: numberOf($event) ?? 0 })" />
+              <input matInput readonly [value]="'Rev ' + revisionNo()" />
+              <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Generated: Rev 0 first, then +1 with each New Version.' }" />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Issue Date</mat-label>
               <input matInput readonly [value]="(r?.issuedAt ?? now()) | date: 'medium'" />
-              <mat-icon matSuffix>schedule</mat-icon>
-              @if (!r?.issuedAt) { <mat-hint>Current date &amp; time — fixed when the RFQ is issued</mat-hint> }
+              <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: r?.issuedAt ? 'When this revision was issued.' : 'The current date and time — fixed when the revision is issued.' }" />
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" [class.rw-field--error]="!!le.project">
               <mat-label>Project</mat-label>
               @if (buyer) {
-                <mat-select [value]="h.projectId" (selectionChange)="onProjectChange($event.value)" required>
+                <mat-select [value]="h.projectId" (selectionChange)="onProjectChange($event.value)" required [attr.aria-invalid]="!!le.project">
                   <mat-option class="select-search-option">
                     <input class="select-search" placeholder="Search by no., name or client…" [value]="projectSearch()"
                       (input)="projectSearch.set(valueOf($event))" (click)="stop($event)" (keydown)="stop($event)" />
                   </mat-option>
-                  @for (p of visibleProjects(); track p.id) {
-                    <mat-option [value]="p.id">{{ p.code }} — {{ p.projectName }}</mat-option>
-                  } @empty { <mat-option disabled>No matching projects</mat-option> }
+                  @for (p of visibleProjects(); track p.id) { <mat-option [value]="p.id">{{ p.code }} — {{ p.projectName }}</mat-option> }
+                  @empty { <mat-option disabled>No matching projects</mat-option> }
                 </mat-select>
-                @if (attempted() && !h.projectId) { <mat-error>Choose the project</mat-error> }
+                @if (le.project) { <mat-hint class="rw-err">{{ le.project }}</mat-hint> }
               } @else {
                 <input matInput readonly [value]="r ? (r.projectCode + ' — ' + r.projectName) : ''" />
               }
@@ -178,17 +223,16 @@
               } @else {
                 <input matInput readonly [value]="r?.clientName || '—'" />
               }
-              @if (buyer) { <mat-hint>Defaults to the project's client</mat-hint> }
+              @if (buyer) { <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Defaults to the project\'s client.' }" /> }
             </mat-form-field>
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" [class.rw-field--error]="!!le.bidClosingDate">
               <mat-label>Bid Closing Date</mat-label>
-              <input matInput readonly [matDatepicker]="bidPicker" [min]="minDay" [value]="bidClosingDay()"
-                [disabled]="!buyer" (dateChange)="onBidClosing($event.value)" (click)="buyer && bidPicker.open()"
-                placeholder="Choose a date" />
+              <input matInput readonly [required]="buyer" [matDatepicker]="bidPicker" [min]="minDay" [value]="bidClosingDay()" [disabled]="!buyer"
+                (dateChange)="onBidClosing($event.value)" (click)="buyer && bidPicker.open()" placeholder="Choose a date" />
               <mat-datepicker-toggle matIconSuffix [for]="bidPicker" [disabled]="!buyer" />
               <mat-datepicker #bidPicker />
               @if (buyer && h.bidClosingDate && h.bidClosingDate < minDate) { <mat-hint class="rw-err">Must be today or later</mat-hint> }
-              @else if (buyer) { <mat-hint>Today or a later date</mat-hint> }
+              @else if (le.bidClosingDate) { <mat-hint class="rw-err">{{ le.bidClosingDate }}</mat-hint> }
             </mat-form-field>
           </div>
 
@@ -202,48 +246,26 @@
           </div>
 
           <div class="rw-flags">
-            <mat-checkbox [checked]="h.sealedBid" [disabled]="!buyer" (change)="patch({ sealedBid: $event.checked })">
-              Sealed bid
-            </mat-checkbox>
-            <span class="rw-muted">Needs at least three company members to open the bids (Bid Opening).</span>
+            <mat-checkbox [checked]="h.sealedBid" [disabled]="!buyer" (change)="patch({ sealedBid: $event.checked })">Sealed bid</mat-checkbox>
+            <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Needs at least three company members to open the bids (Bid Opening).' }" />
           </div>
 
-          <h4 class="rw-subtitle">Non-Disclosure Agreement</h4>
-          <mat-radio-group class="rw-radios" [value]="h.ndaScope" [disabled]="!buyer" (change)="patch({ ndaScope: $event.value })"
-            aria-label="Non-disclosure agreement scope">
-            <mat-radio-button [value]="null">Not required</mat-radio-button>
+          <h4 class="rw-subtitle">RFQ Type @if (buyer) { <span class="rg-req">*</span> }</h4>
+          <mat-radio-group class="rw-radios" [class.rw-radios--error]="attempted() && buyer && !h.ndaScope" [value]="h.ndaScope" [disabled]="!buyer"
+            (change)="patch({ ndaScope: $event.value })" aria-label="RFQ Type">
             @for (o of ndaOptions; track o.value) { <mat-radio-button [value]="o.value">{{ o.label }}</mat-radio-button> }
           </mat-radio-group>
+          @if (attempted() && buyer && !h.ndaScope) { <div class="rg-error">Choose the RFQ Type</div> }
 
-          <app-rfq-documents [(documents)]="documents" section="TERMS_AND_CONDITIONS" title="Terms and Conditions"
-            [editable]="buyer" emptyText="No terms and conditions uploaded." />
-          <app-rfq-documents [(documents)]="documents" section="NON_DISCLOSURE_AGREEMENT" title="Non-Disclosure Agreement"
-            [editable]="buyer" emptyText="No non-disclosure agreement uploaded." />
+          <app-rfq-documents [(documents)]="documents" section="TERMS_AND_CONDITIONS" title="Terms and Conditions" [editable]="buyer" emptyText="No terms and conditions attached." />
+          <app-rfq-documents [(documents)]="documents" section="NON_DISCLOSURE_AGREEMENT" title="Non-Disclosure Agreement" [editable]="buyer" emptyText="No non-disclosure agreement attached." />
 
-          <h4 class="rw-subtitle">To</h4>
-          @if (buyer) {
-            <mat-form-field appearance="outline" class="rw-full">
-              <mat-label>Vendor</mat-label>
-              <mat-select [value]="h.vendorId" (selectionChange)="onVendorChange($event.value)">
-                <mat-option class="select-search-option">
-                  <input class="select-search" placeholder="Search by code, name, email or address…" [value]="vendorSearch()"
-                    (input)="vendorSearch.set(valueOf($event))" (click)="stop($event)" (keydown)="stop($event)" />
-                </mat-option>
-                <mat-option [value]="null">— Not chosen yet —</mat-option>
-                @for (v of visibleVendors(); track v.id) {
-                  <mat-option [value]="v.id">
-                    {{ v.code }} — {{ v.vendorName }}@if (v.address) { <span class="rw-muted"> · {{ v.address }}</span> }
-                  </mat-option>
-                } @empty { <mat-option disabled>No matching active vendors</mat-option> }
-              </mat-select>
-            </mat-form-field>
-          }
-          @let v = selectedVendor();
-          <div class="rw-to">
-            <strong>{{ v?.vendorName || r?.vendorName || 'No vendor chosen' }}</strong>
-            @if (v?.address || r?.vendorAddress) { <div>{{ v?.address || r?.vendorAddress }}</div> }
-            @if (v?.email || r?.vendorEmail) { <div class="rw-muted">{{ v?.email || r?.vendorEmail }}</div> }
+          <h4 class="rw-subtitle">To — Vendors @if (buyer) { <span class="rg-req">*</span> }</h4>
+          <div [class.rw-block--error]="!!le.vendors">
+            <app-rfq-vendor-picker [options]="vendorOptions()" [(selected)]="vendorIds" [editable]="buyer" [loading]="vendorsLoading()"
+              [attempted]="showLetterErrors() && buyer" />
           </div>
+          @if (le.vendors) { <div class="rg-error" role="alert">{{ le.vendors }}</div> }
 
           <mat-form-field appearance="outline" class="rw-full">
             <mat-label>Subject</mat-label>
@@ -255,180 +277,218 @@
             <textarea matInput rows="5" [readonly]="!buyer" [value]="text('content')" (input)="setText('content', valueOf($event))"></textarea>
           </mat-form-field>
 
-          <h4 class="rw-subtitle">Material Requisitions</h4>
-          <ng-container [ngTemplateOutlet]="mrPicker" />
+          <h4 class="rw-subtitle">Materials
+            <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Quote materials from approved Material Requisitions (within their balance) and/or straight from the Material Master. A material can be on the RFQ only once.' }" />
+          </h4>
+          @if (buyer) {
+            <mat-radio-group class="rw-source" [value]="materialSource()" (change)="onMaterialSourceChange($event.value)" aria-label="Material source">
+              <mat-radio-button value="MATERIAL_REQUISITION">MATERIAL REQUISITION</mat-radio-button>
+              <mat-radio-button value="MATERIAL_MASTER">MATERIAL MASTER</mat-radio-button>
+            </mat-radio-group>
+          }
+          @if (!buyer || materialSource() === 'MATERIAL_REQUISITION') {
+            <ng-container [ngTemplateOutlet]="mrPicker" />
+          }
+          @if (buyer && materialSource() === 'MATERIAL_MASTER') {
+            <div class="rw-master">
+              <button mat-stroked-button color="primary" type="button" (click)="addFromMaterialMaster()">
+                <mat-icon>playlist_add</mat-icon> Add from Material Master
+              </button>
+              <span class="rw-muted">{{ masterLineCount() }} material{{ masterLineCount() === 1 ? '' : 's' }} from the Material Master on the price schedule — enter their quantities on the Price Schedule tab.</span>
+            </div>
+          }
+          @if (!buyer && masterLineCount()) {
+            <p class="rw-muted rw-small">{{ masterLineCount() }} line{{ masterLineCount() === 1 ? '' : 's' }} picked from the Material Master.</p>
+          }
         </section>
       </mat-tab>
 
-      <!-- 2. Instructions to Bidders -->
+      <!-- Instructions to Bidders -->
       <mat-tab label="Instructions to Bidders">
         <section class="rw-section">
           <mat-form-field appearance="outline" class="rw-full">
             <mat-label>Instructions to Bidders</mat-label>
-            <textarea matInput rows="12" [readonly]="!buyer" [value]="text('instructionsToBidders')"
-              (input)="setText('instructionsToBidders', valueOf($event))"></textarea>
+            <textarea matInput rows="12" [readonly]="!buyer" [value]="text('instructionsToBidders')" (input)="setText('instructionsToBidders', valueOf($event))"></textarea>
           </mat-form-field>
-          <app-rfq-documents [(documents)]="documents" section="INSTRUCTIONS_TO_BIDDERS" title="Instruction Documents"
-            [editable]="buyer" emptyText="No instruction documents uploaded." />
+          <app-rfq-documents [(documents)]="documents" section="INSTRUCTIONS_TO_BIDDERS" title="Instruction Documents" [editable]="buyer" emptyText="No instruction documents attached." />
         </section>
       </mat-tab>
 
-      <!-- 3. Scope of Supply / Work -->
+      <!-- Scope of Supply / Work (quantity and UOM are on the Price Schedule) -->
       <mat-tab label="Scope of Supply / Work">
         <section class="rw-section">
           <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: scopeFields, editable: buyer }" />
-          <app-rfq-documents [(documents)]="documents" section="SCOPE_ASSOCIATED" title="Associated Documents"
-            [editable]="buyer" emptyText="No associated documents uploaded." />
+          <app-rfq-documents [(documents)]="documents" section="SCOPE_ASSOCIATED" title="Associated Documents" [editable]="buyer" emptyText="No associated documents attached." />
         </section>
       </mat-tab>
 
-      <!-- 4. Technical Specifications -->
+      <!-- Technical Specifications -->
       <mat-tab label="Technical Specifications">
         <section class="rw-section">
           <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: technicalFields, editable: buyer }" />
-          @if (buyer) { <ng-container [ngTemplateOutlet]="mrPicker" /> }
+          @if (buyer && materialSource() === 'MATERIAL_REQUISITION') { <ng-container [ngTemplateOutlet]="mrPicker" /> }
           <app-rfq-documents [(documents)]="documents" section="TECHNICAL_SPECIFICATION" title="Technical Specification Documents"
-            [editable]="buyer" [pickable]="pickableMrDocuments()" emptyText="No technical documents yet." />
+            [editable]="buyer" [pickable]="pickableMrDocuments()" emptyText="No technical documents attached." />
         </section>
       </mat-tab>
 
-      <!-- 5. Drawings & Datasheets -->
+      <!-- Drawings & Datasheets -->
       <mat-tab label="Drawings & Datasheets">
         <section class="rw-section">
-          @if (buyer) { <ng-container [ngTemplateOutlet]="mrPicker" /> }
+          @if (buyer && materialSource() === 'MATERIAL_REQUISITION') { <ng-container [ngTemplateOutlet]="mrPicker" /> }
           <app-rfq-documents [(documents)]="documents" section="DRAWING_DATASHEET" title="Drawings & Datasheets"
-            [editable]="buyer" [pickable]="pickableMrDocuments()" emptyText="No drawings or datasheets yet." />
+            [editable]="buyer" [pickable]="pickableMrDocuments()" emptyText="No drawings or datasheets attached." />
         </section>
       </mat-tab>
 
-      <!-- 6. Commercial Terms -->
+      <!-- Commercial Terms -->
       <mat-tab label="Commercial Terms">
         <section class="rw-section">
           <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: commercialFields, editable: buyer }" />
         </section>
       </mat-tab>
 
-      <!-- 7. Price Schedule -->
+      <!-- Price Schedule -->
       <mat-tab label="Price Schedule">
         <section class="rw-section">
-          <ng-container [ngTemplateOutlet]="mrPicker" />
-
+          @let mrMode = materialSource() === 'MATERIAL_REQUISITION';
+          @if (buyer) {
+            <div class="rw-srcbar">
+              <span class="rw-muted">Material source:</span>
+              <span class="rw-srcchip" [class.rw-srcchip--master]="!mrMode">{{ mrMode ? 'Material Requisition' : 'Material Master' }}</span>
+              <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Chosen on the RFQ Letter tab — change it there.' }" />
+            </div>
+          }
+          @if (mrMode) {
+            <ng-container [ngTemplateOutlet]="mrPicker" />
+          }
+          @let cols = showVendorColumns() && !!selectedResponse();
+          @let q = quoteFor();
           <div class="rw-bar">
-            <mat-slide-toggle [checked]="showVendorColumns()" (change)="showVendorColumns.set($event.checked)">
+            <mat-slide-toggle [checked]="showVendorColumns()" (change)="showVendorColumns.set($event.checked)" [disabled]="!responses().length">
               Show vendor columns
             </mat-slide-toggle>
-            @if (!showVendorColumns()) {
-              <span class="rw-muted">Unit price, totals, exchange rate, delivery and remarks are filled by the vendor.</span>
-            }
+            <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Bid / Not to Bid, unit price, totals, exchange rate, delivery and remarks are filled by each vendor. Choose the vendor to compare.' }" />
             <span class="rw-spacer"></span>
-            @if (buyer && schedule().length) {
-              <button mat-button type="button" (click)="fillOpenQuantities()" matTooltip="Set every RFQ quantity to the quantity still open">
-                <mat-icon>playlist_add_check</mat-icon> Quote all open quantities
+            @if (buyer && !mrMode) {
+              <button mat-stroked-button color="primary" type="button" (click)="addFromMaterialMaster()" matTooltip="Search the Material Master and pick one or more materials (no requisition)">
+                <mat-icon>playlist_add</mat-icon> Add from Material Master
               </button>
             }
-            @if (isVendor()) {
-              <mat-form-field appearance="outline" class="rw-currency" subscriptSizing="dynamic">
-                <mat-label>Quoted currency</mat-label>
-                <input matInput maxlength="3" [readonly]="!vendorEdit" [value]="quotedCurrency()"
-                  (input)="quotedCurrency.set(valueOf($event).toUpperCase())" placeholder="e.g. USD" />
-              </mat-form-field>
-            } @else if (r?.quotedCurrency) {
-              <span class="rw-pill">Quoted in {{ r!.quotedCurrency }}</span>
+            @if (buyer && mrMode && mrLines().length) {
+              <button mat-button type="button" (click)="fillOpenQuantities()" matTooltip="Set every requisition line's RFQ quantity to its balance">
+                <mat-icon>playlist_add_check</mat-icon> Quote all balances
+              </button>
             }
           </div>
+          @if (showVendorColumns()) { <ng-container [ngTemplateOutlet]="responsePicker" /> }
 
-          @let cols = showVendorColumns();
           <div class="rg-scroll">
             <table class="pl-grid-table rg-table rw-schedule" aria-label="Price schedule">
               <thead>
                 <tr>
+                  @if (buyer && mrMode) {
+                    <th class="rw-inc">
+                      <mat-checkbox [checked]="allMrLinesIncluded()" [indeterminate]="someMrLinesIncluded()" [disabled]="!mrLines().length"
+                        (change)="toggleAllLines($event.checked)" matTooltip="Include every line with a balance" aria-label="Include all requisition lines" />
+                    </th>
+                  }
                   <th class="rg-sr">Item No.</th>
-                  <th>MR</th>
+                  <th>Source</th>
                   <th>Item Code</th>
                   <th style="min-width: 220px">Description</th>
                   <th>UOM</th>
-                  <th>MR Qty</th>
-                  @if (buyer) { <th matTooltip="Already in other RFQs">In other RFQs</th><th>Open Qty</th> }
-                  <th>RFQ Qty</th>
+                  <th class="rg-num">MR Qty</th>
+                  @if (buyer) {
+                    <th class="rg-num" matTooltip="Stock on hand (not tracked yet)">Stock on Hand</th>
+                    <th class="rg-num" matTooltip="Reserved by other issued RFQs (drafts reserve nothing)">In Progress</th>
+                    <th class="rg-num" matTooltip="Requested − Stock on Hand − In Progress − Ordered">Balance</th>
+                  }
+                  <th class="rg-num">RFQ Qty</th>
+                  @if (buyer) { <th class="rg-actions"><span class="cdk-visually-hidden">Remove</span></th> }
                   @if (cols) {
+                    <th class="rw-vcol">Bid</th>
                     <th class="rw-vcol">Unit Price</th>
                     <th class="rw-vcol">Total Price</th>
                     <th class="rw-vcol">Exchange Rate</th>
-                    <th class="rw-vcol">Total Price (USD)</th>
-                    <th class="rw-vcol">Delivery (Duration)</th>
+                    <th class="rw-vcol">Total (USD)</th>
+                    <th class="rw-vcol">Delivery</th>
                     <th class="rw-vcol" style="min-width: 160px">Remarks</th>
                   }
                 </tr>
               </thead>
               <tbody>
                 @for (row of scheduleRows(); track row.key; let i = $index) {
-                  <tr [class.rw-row--off]="buyer && !(row.rfqQuantity && row.rfqQuantity > 0)">
+                  @let quote = row.id ? q.get(row.id) : undefined;
+                  @let master = row.source === 'MATERIAL_MASTER';
+                  <tr [class.rw-row--off]="buyer && !master && !(row.rfqQuantity && row.rfqQuantity > 0)" [class.rw-row--nobid]="cols && quote?.bidStatus === 'NOT_TO_BID'">
+                    @if (buyer && mrMode) {
+                      <td class="rw-inc">
+                        @if (!master) {
+                          <mat-checkbox [checked]="isLineIncluded(row)" [disabled]="!isLineIncluded(row) && !(row.balance && row.balance > 0)"
+                            (change)="toggleLine(row.key, $event.checked)" [attr.aria-label]="'Include ' + row.itemCode" />
+                        }
+                      </td>
+                    }
                     <td class="rg-sr">{{ i + 1 }}</td>
-                    <td>{{ row.mrNumber }} <span class="rw-muted">/ {{ row.lineNumber }}</span></td>
+                    <td>
+                      @if (master) { <span class="rw-srcchip rw-srcchip--master">Material Master</span> }
+                      @else { {{ row.mrNumber }} <span class="rw-muted">/ {{ row.lineNumber }}</span> }
+                    </td>
                     <td class="rw-mono">{{ row.itemCode }}</td>
                     <td>{{ row.description }}</td>
                     <td>{{ row.uom || '—' }}</td>
-                    <td class="rg-num">{{ row.mrQuantity | number: '1.0-3' }}</td>
+                    <td class="rg-num">{{ row.mrQuantity != null ? (row.mrQuantity | number: '1.0-3') : '—' }}</td>
                     @if (buyer) {
-                      <td class="rg-num">{{ row.quotedElsewhere | number: '1.0-3' }}</td>
-                      <td class="rg-num"><strong>{{ row.balance | number: '1.0-3' }}</strong></td>
+                      <td class="rg-num">{{ master || row.stockOnHand == null ? '—' : (row.stockOnHand | number: '1.0-3') }}</td>
+                      <td class="rg-num" [matTooltip]="row.draftQty ? row.draftQty + ' more in draft RFQs (not reserved)' : ''">
+                        {{ master || row.quotedElsewhere == null ? '—' : (row.quotedElsewhere | number: '1.0-3') }}
+                      </td>
+                      <td class="rg-num"><strong>{{ master || row.balance == null ? '—' : (row.balance | number: '1.0-3') }}</strong></td>
                       <td class="rw-qty">
-                        <input type="number" class="rg-input rg-input--num" min="0" [max]="row.balance ?? null" step="any"
-                          [class.rg-input--error]="row.over" [value]="row.rfqQuantity ?? ''"
+                        <input type="number" class="rg-input rg-input--num" min="0" [max]="master ? null : (row.balance ?? null)" step="any"
+                          [class.rg-input--error]="row.over || (attempted() && row.missingQty)" [value]="row.rfqQuantity ?? ''"
                           (input)="setScheduleQty(row.key, valueOf($event))" [attr.aria-label]="'RFQ quantity ' + (i + 1)" />
-                        @if (row.over) { <div class="rg-error">Only {{ row.balance }} open</div> }
+                        @if (row.over) { <div class="rg-error">Only {{ row.balance }} available</div> }
+                        @if (attempted() && row.missingQty) { <div class="rg-error">Enter the quantity</div> }
+                      </td>
+                      <td class="rg-actions">
+                        @if (master) {
+                          <button mat-icon-button type="button" matTooltip="Remove" (click)="removeScheduleRow(row.key)" [attr.aria-label]="'Remove ' + row.itemCode"><mat-icon>delete_outline</mat-icon></button>
+                        }
                       </td>
                     } @else {
                       <td class="rg-num"><strong>{{ row.rfqQuantity | number: '1.0-3' }}</strong></td>
                     }
                     @if (cols) {
-                      @if (vendorEdit) {
-                        <td class="rw-vcol rw-price">
-                          <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="row.unitPrice ?? ''"
-                            [class.rg-input--error]="attempted() && submitAttempted() && row.unitPrice == null"
-                            (input)="setPrice(row.key, { unitPrice: numberOf($event) })" [attr.aria-label]="'Unit price ' + (i + 1)" />
-                        </td>
-                        <td class="rw-vcol rg-num">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
-                        <td class="rw-vcol rw-price">
-                          <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="row.exchangeRate ?? ''"
-                            (input)="setPrice(row.key, { exchangeRate: numberOf($event) })" [attr.aria-label]="'Exchange rate ' + (i + 1)" />
-                        </td>
-                        <td class="rw-vcol rg-num">{{ row.usd != null ? (row.usd | number: '1.2-4') : '—' }}</td>
-                        <td class="rw-vcol">
-                          <input type="text" class="rg-input" maxlength="100" [value]="row.deliveryDuration ?? ''" placeholder="e.g. 6 weeks"
-                            (input)="setPrice(row.key, { deliveryDuration: valueOf($event) })" [attr.aria-label]="'Delivery ' + (i + 1)" />
-                        </td>
-                        <td class="rw-vcol">
-                          <input type="text" class="rg-input" maxlength="2000" [value]="row.remarks ?? ''"
-                            (input)="setPrice(row.key, { remarks: valueOf($event) })" [attr.aria-label]="'Remarks ' + (i + 1)" />
-                        </td>
-                      } @else {
-                        <td class="rw-vcol rg-num">{{ row.unitPrice != null ? (row.unitPrice | number: '1.2-4') : '—' }}</td>
-                        <td class="rw-vcol rg-num">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
-                        <td class="rw-vcol rg-num">{{ row.exchangeRate != null ? (row.exchangeRate | number: '1.0-6') : '—' }}</td>
-                        <td class="rw-vcol rg-num">{{ row.usd != null ? (row.usd | number: '1.2-4') : '—' }}</td>
-                        <td class="rw-vcol">{{ row.deliveryDuration || '—' }}</td>
-                        <td class="rw-vcol rg-pre">{{ row.remarks || '—' }}</td>
-                      }
+                      <td class="rw-vcol">
+                        @switch (quote?.bidStatus) {
+                          @case ('BID') { <span class="rg-yes">Bid</span> }
+                          @case ('NOT_TO_BID') { <span class="rg-no">Not to Bid</span> }
+                          @default { <span class="rg-awaiting">—</span> }
+                        }
+                      </td>
+                      <td class="rw-vcol rg-num">{{ quote?.unitPrice != null ? (quote!.unitPrice | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rg-num">{{ quote?.totalPrice != null ? (quote!.totalPrice | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rg-num">{{ quote?.exchangeRate != null ? (quote!.exchangeRate | number: '1.0-6') : '—' }}</td>
+                      <td class="rw-vcol rg-num">{{ quote?.totalPriceUsd != null ? (quote!.totalPriceUsd | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol">{{ quote?.deliveryDuration || '—' }}</td>
+                      <td class="rw-vcol rg-pre">{{ quote?.remarks || '—' }}</td>
                     }
                   </tr>
                 } @empty {
-                  <tr>
-                    <td class="rg-empty" [attr.colspan]="20">
-                      <mat-icon>request_quote</mat-icon>
-                      <span>{{ buyer ? 'Select approved material requisitions to bring their items in.' : 'No items.' }}</span>
-                    </td>
-                  </tr>
+                  <tr><td class="rg-empty" [attr.colspan]="20"><mat-icon>request_quote</mat-icon>
+                    <span>{{ !buyer ? 'No items.' : mrMode ? 'Select one or more approved material requisitions above, then tick the lines to quote.' : 'Use "Add from Material Master" to pick the materials to quote.' }}</span></td></tr>
                 }
               </tbody>
-              @if (cols && includedLines().length) {
+              @if (cols && selectedResponse(); as s) {
                 <tfoot>
                   <tr class="rw-total">
-                    <td [attr.colspan]="buyer ? 9 : 7" class="rg-num">Items total</td>
+                    <td [attr.colspan]="buyer ? (mrMode ? 12 : 11) : 7" class="rg-num">Bid lines total ({{ s.bidCount }} bid · {{ s.notToBidCount }} not to bid)</td>
+                    <td class="rw-vcol"></td><td class="rw-vcol"></td>
+                    <td class="rw-vcol rg-num"><strong>{{ s.quotedTotal != null ? (s.quotedTotal | number: '1.2-4') : '—' }} {{ s.quotedCurrency || '' }}</strong></td>
                     <td class="rw-vcol"></td>
-                    <td class="rw-vcol rg-num"><strong>{{ totals().items | number: '1.2-4' }}</strong></td>
-                    <td class="rw-vcol"></td>
-                    <td class="rw-vcol rg-num"><strong>{{ totals().usd | number: '1.2-4' }}</strong></td>
+                    <td class="rw-vcol rg-num"><strong>{{ s.quotedTotalUsd != null ? (s.quotedTotalUsd | number: '1.2-4') : '—' }}</strong></td>
                     <td class="rw-vcol" colspan="2"></td>
                   </tr>
                 </tfoot>
@@ -436,186 +496,154 @@
             </table>
           </div>
           @if (buyer && schedule().length) {
-            <p class="rw-muted rw-small">Lines with no RFQ quantity are left out. Any quantity not quoted stays open for the next RFQ.</p>
+            <p class="rw-muted rw-small">Requisition lines with no RFQ quantity are left out; any quantity not quoted stays open for the next RFQ. A draft reserves nothing — quantities are reserved when the RFQ is issued.@if (hiddenClosedLines()) { {{ hiddenClosedLines() }} requisition line{{ hiddenClosedLines() === 1 ? ' has' : 's have' }} no balance left and {{ hiddenClosedLines() === 1 ? 'is' : 'are' }} not shown. }</p>
           }
-
-          <!-- Other charges (the vendor's) -->
-          @if (cols) {
-            <h4 class="rw-subtitle">Other Charges</h4>
+          @if (cols && selectedResponse(); as s) {
+            <h4 class="rw-subtitle">Other Charges — {{ s.vendorName }}</h4>
             <div class="rg-scroll">
               <table class="pl-grid-table rg-table rw-charges" aria-label="Other charges">
-                <thead>
-                  <tr>
-                    <th class="rg-sr">#</th>
-                    <th>Title</th>
-                    <th style="width: 200px">Amount</th>
-                    @if (vendorEdit) { <th class="rg-actions"><span class="cdk-visually-hidden">Delete</span></th> }
-                  </tr>
-                </thead>
+                <thead><tr><th class="rg-sr">#</th><th>Title</th><th>Charge Description</th><th class="rg-num" style="width: 200px">Amount {{ s.quotedCurrency ? '(' + s.quotedCurrency + ')' : '' }}</th></tr></thead>
                 <tbody>
-                  @for (c of otherCharges(); track $index; let i = $index) {
-                    <tr>
-                      <td class="rg-sr">{{ i + 1 }}</td>
-                      @if (vendorEdit) {
-                        <td>
-                          <input type="text" class="rg-input" list="rfq-charge-types" maxlength="200" [value]="c.title"
-                            [class.rg-input--error]="attempted() && !c.title.trim()" placeholder="e.g. Freight charges"
-                            (input)="setCharge(i, { title: valueOf($event) })" [attr.aria-label]="'Charge title ' + (i + 1)" />
-                        </td>
-                        <td>
-                          <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="c.amount ?? ''"
-                            [class.rg-input--error]="attempted() && c.amount == null"
-                            (input)="setCharge(i, { amount: numberOf($event) })" [attr.aria-label]="'Charge amount ' + (i + 1)" />
-                        </td>
-                        <td class="rg-actions">
-                          <button mat-icon-button type="button" matTooltip="Delete" (click)="removeCharge(i)"
-                            [attr.aria-label]="'Delete charge ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
-                        </td>
-                      } @else {
-                        <td>{{ c.title }}</td>
-                        <td class="rg-num">{{ c.amount | number: '1.2-4' }}</td>
-                      }
-                    </tr>
+                  @for (c of s.otherCharges; track $index; let i = $index) {
+                    <tr><td class="rg-sr">{{ i + 1 }}</td><td>{{ c.title }}</td><td class="rg-pre">{{ c.description || '—' }}</td><td class="rg-num">{{ c.amount | number: '1.2-4' }}</td></tr>
                   } @empty {
-                    <tr><td class="rg-empty" [attr.colspan]="vendorEdit ? 4 : 3"><span>No other charges{{ vendorEdit ? '' : ' — filled by the vendor' }}.</span></td></tr>
-                  }
-                </tbody>
-                @if (otherCharges().length) {
-                  <tfoot>
-                    <tr class="rw-total"><td colspan="2" class="rg-num">Other charges total</td><td class="rg-num"><strong>{{ totals().charges | number: '1.2-4' }}</strong></td>@if (vendorEdit) { <td></td> }</tr>
-                    <tr class="rw-total"><td colspan="2" class="rg-num">Quotation total{{ quotedCurrency() ? ' (' + quotedCurrency() + ')' : '' }}</td><td class="rg-num"><strong>{{ totals().grand | number: '1.2-4' }}</strong></td>@if (vendorEdit) { <td></td> }</tr>
-                  </tfoot>
-                }
-              </table>
-            </div>
-            <datalist id="rfq-charge-types">
-              @for (s of chargeSuggestions; track s) { <option [value]="s"></option> }
-            </datalist>
-            @if (vendorEdit) {
-              <div class="rg-bar">
-                <button mat-stroked-button color="primary" type="button" (click)="addCharge()"><mat-icon>add</mat-icon> Add charge</button>
-              </div>
-            }
-          }
-        </section>
-      </mat-tab>
-
-      <!-- 8. Vendor Qualification Requirements -->
-      <mat-tab label="Vendor Qualification">
-        <section class="rw-section">
-          @let qv = selectedVendor();
-          <div class="rd-head-line">
-            <h4 class="rw-subtitle">
-              <mat-icon>verified_user</mat-icon>
-              Vendor Master documents
-              @if (qv?.vendorName || r?.vendorName) { — {{ qv?.vendorName || r?.vendorName }} }
-            </h4>
-          </div>
-          @if (!h.vendorId) {
-            <div class="rw-empty"><mat-icon>storefront</mat-icon> Choose the vendor in the RFQ Letter tab to see its documents.</div>
-          } @else if (vendorDocumentsLoading()) {
-            <div class="rw-empty"><mat-spinner diameter="20" /> Loading the vendor's documents…</div>
-          } @else if (!vendorDocuments().length) {
-            <div class="rw-empty"><mat-icon>folder_off</mat-icon> This vendor has no active documents in the Vendor Master.</div>
-          } @else {
-            <div class="rg-scroll">
-              <table class="pl-grid-table rg-table rw-vdocs" aria-label="Vendor Master documents">
-                <thead>
-                  <tr><th class="rg-sr">#</th><th>Document Type</th><th>File</th><th>Expiry Date</th><th class="rg-actions">Download</th></tr>
-                </thead>
-                <tbody>
-                  @for (d of vendorDocuments(); track d.id; let i = $index) {
-                    @let expired = !!d.expiryDate && d.expiryDate < minDate;
-                    <tr>
-                      <td class="rg-sr">{{ i + 1 }}</td>
-                      <td>{{ humanize(d.documentType) }}</td>
-                      <td class="rw-file">{{ d.fileName || '—' }}</td>
-                      <td [class.rw-err]="expired">
-                        {{ d.expiryDate ? (d.expiryDate | date: 'mediumDate') : '—' }}
-                        @if (expired) { <span class="rw-expired">Expired</span> }
-                      </td>
-                      <td class="rg-actions">
-                        <a mat-icon-button [href]="d.documentUrl" target="_blank" rel="noopener" download
-                          matTooltip="Download" [attr.aria-label]="'Download ' + humanize(d.documentType)">
-                          <mat-icon>download</mat-icon>
-                        </a>
-                      </td>
-                    </tr>
+                    <tr><td class="rg-empty" colspan="4"><span>No other charges.</span></td></tr>
                   }
                 </tbody>
               </table>
             </div>
           }
-
-          <app-rfq-documents [(documents)]="documents" section="VENDOR_QUALIFICATION" title="Additional Qualification Documents"
-            [editable]="buyer || vendorEdit" [locked]="qualificationLocked"
-            [emptyText]="buyer || vendorEdit ? 'Upload any further qualification documents.' : 'No additional qualification documents.'" />
         </section>
       </mat-tab>
 
-      <!-- 9. Checklist -->
-      <mat-tab label="Checklist">
+      <!-- Vendors & Responses -->
+      <mat-tab>
+        <ng-template mat-tab-label>
+          Vendors &amp; Responses
+          @if (r && r.status !== 'DRAFT') { <span class="rw-tabcount">{{ vendorCounts().responded }}/{{ vendorCounts().total }}</span> }
+          @if (vendorCounts().failed) { <mat-icon class="rw-tabwarn" matTooltip="An RFQ email failed">error</mat-icon> }
+        </ng-template>
         <section class="rw-section">
           <div class="rw-bar">
-            @if (vendorEdit) {
-              <span class="rw-muted">Answer each item Yes or No; a No needs the reason.</span>
-            } @else {
-              <span class="rw-muted"><mat-icon class="rw-inline-icon">storefront</mat-icon> Answered by the vendor once the RFQ is issued — shown here read-only.</span>
-            }
+            <span class="rw-muted">Each vendor is emailed separately and answers with its own response.</span>
             <span class="rw-spacer"></span>
-            <span class="rw-pill rw-pill--info">{{ checklistAnswered() }} of {{ checklistView().length }} answered</span>
-          </div>
-            @for (group of [{ title: 'Technical', rows: checklistTechnical() }, { title: 'Commercial', rows: checklistCommercial() }]; track group.title) {
-              <h4 class="rw-subtitle">{{ group.title }}</h4>
-              <div class="rg-scroll">
-                <table class="pl-grid-table rg-table" [attr.aria-label]="group.title + ' checklist'">
-                  <thead>
-                    <tr><th class="rg-sr">#</th><th style="width: 34%">Item</th><th class="rw-yn">Provided</th><th>Reason (if No)</th></tr>
-                  </thead>
-                  <tbody>
-                    @for (c of group.rows; track c.key; let i = $index) {
-                      @let reasonMissing = attempted() && c.provided === false && !c.reason?.trim();
-                      <tr>
-                        <td class="rg-sr">{{ i + 1 }}</td>
-                        <td>{{ c.label }}</td>
-                        <td class="rw-yn">
-                          @if (vendorEdit) {
-                            <mat-radio-group [value]="c.provided" (change)="setChecklist(c.key, { provided: $event.value })"
-                              [class.rw-yn--error]="answerError(c, 'provided')" [attr.aria-label]="c.label + ' provided'">
-                              <mat-radio-button [value]="true">Yes</mat-radio-button>
-                              <mat-radio-button [value]="false">No</mat-radio-button>
-                            </mat-radio-group>
-                          } @else if (c.provided === true) { <span class="rg-yes"><mat-icon>check_circle</mat-icon> Yes</span> }
-                          @else if (c.provided === false) { <span class="rg-no"><mat-icon>cancel</mat-icon> No</span> }
-                          @else { <span class="rg-awaiting">Awaiting vendor</span> }
-                        </td>
-                        <td>
-                          @if (vendorEdit) {
-                            <input type="text" class="rg-input" maxlength="2000" [value]="c.reason ?? ''" [class.rg-input--error]="reasonMissing"
-                              [placeholder]="c.provided === false ? 'Why is it not provided?' : ''"
-                              (input)="setChecklist(c.key, { reason: valueOf($event) })" [attr.aria-label]="c.label + ' reason'" />
-                            @if (reasonMissing) { <div class="rg-error">Give the reason it is not provided</div> }
-                          } @else { <span class="rg-pre">{{ c.reason || '—' }}</span> }
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+            @if (r && r.status !== 'DRAFT') {
+              <button mat-stroked-button type="button" (click)="refresh()"><mat-icon>refresh</mat-icon> Refresh</button>
             }
+          </div>
+          @if (!r || r.status === 'DRAFT') {
+            <div class="rw-empty"><mat-icon>schedule_send</mat-icon> {{ vendorIds().length }} vendor{{ vendorIds().length === 1 ? '' : 's' }} selected — they are emailed when the revision is issued. Change the selection on the RFQ Letter tab.</div>
+          } @else {
+            <div class="rg-scroll">
+              <table class="pl-grid-table rg-table rw-vendors" aria-label="Vendors and responses">
+                <thead>
+                  <tr><th class="rg-sr">#</th><th>Vendor</th><th>RFQ Email</th><th>Status</th><th>Acknowledged</th><th>Responded</th><th>Lines Bid</th><th>Total</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  @for (v of r.responses; track v.id; let i = $index) {
+                    <tr>
+                      <td class="rg-sr">{{ i + 1 }}</td>
+                      <td><strong>{{ v.vendorName }}</strong>@if (v.vendorCode) { <span class="rw-muted"> · {{ v.vendorCode }}</span> }<div class="rw-muted rw-small">{{ v.vendorEmail || 'No email' }}</div></td>
+                      <td>
+                        <span class="rw-email rw-email--{{ v.emailStatus.toLowerCase() }}" [matTooltip]="v.emailError || ''">{{ emailText(v.emailStatus) }}</span>
+                        @if (v.emailSentAt) { <div class="rw-muted rw-small">{{ v.emailSentAt | date: 'medium' }}</div> }
+                        @if (v.emailAttempts > 1) { <div class="rw-muted rw-small">{{ v.emailAttempts }} attempts</div> }
+                        @if (perm.canResendEmail) {
+                          <button mat-button type="button" class="rw-resend" (click)="resend(v.id)" [disabled]="resending() === v.id">
+                            @if (resending() === v.id) { <mat-spinner diameter="14" /> } @else { <mat-icon>forward_to_inbox</mat-icon> }
+                            {{ v.emailStatus === 'FAILED' ? 'Retry' : 'Resend' }}
+                          </button>
+                        }
+                      </td>
+                      <td><span [class]="vendorStatusClass(v.status)">{{ vendorStatusText(v.status) }}</span></td>
+                      <td>{{ v.acknowledgedAt ? (v.acknowledgedAt | date: 'medium') : '—' }}</td>
+                      <td>{{ v.respondedAt ? (v.respondedAt | date: 'medium') : '—' }}</td>
+                      <td class="rg-num">{{ v.status === 'RESPONDED' ? v.bidCount + ' / ' + r.items.length : '—' }}</td>
+                      <td class="rg-num">{{ v.quotedTotal != null ? (v.quotedTotal | number: '1.2-2') + ' ' + (v.quotedCurrency || '') : '—' }}</td>
+                      <td class="rw-actions">
+                        @if (v.status !== 'ISSUED') {
+                          <button mat-icon-button type="button" matTooltip="View response" (click)="viewResponse(v)" [attr.aria-label]="'View ' + v.vendorName + ' response'"><mat-icon>visibility</mat-icon></button>
+                        }
+                        @if (perm.canShare && v.status === 'RESPONDED') {
+                          <button mat-icon-button type="button" matTooltip="Share Response with material requisition users" (click)="openShare(v)"
+                            [attr.aria-label]="'Share ' + v.vendorName + ' response'"><mat-icon>share</mat-icon></button>
+                        }
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr><td class="rg-empty" colspan="9"><span>No vendors.</span></td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
         </section>
       </mat-tab>
 
-      <!-- 10. Compliance -->
+      <!-- Vendor Qualification (documents the vendor submitted) -->
+      <mat-tab label="Vendor Qualification">
+        <section class="rw-section">
+          @if (buyer || text('additionalQualificationRequirements')) {
+            <mat-form-field appearance="outline" class="rw-full">
+              <mat-label>Additional Qualification Documents</mat-label>
+              <textarea matInput rows="4" maxlength="10000" [readonly]="!buyer" [value]="text('additionalQualificationRequirements')"
+                (input)="setText('additionalQualificationRequirements', valueOf($event))"
+                [placeholder]="buyer ? 'e.g. ISO 9001 certificate, last 3 years audited financials, list of similar supplies with references' : ''"></textarea>
+              <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: qualificationHint }" />
+            </mat-form-field>
+          }
+          <ng-container [ngTemplateOutlet]="responsePicker" />
+          @if (selectedResponse(); as s) {
+            @if (s.qualificationDocuments.length) {
+              <app-rfq-documents [documents]="s.qualificationDocuments" section="VENDOR_QUALIFICATION" [title]="'Qualification Documents — ' + s.vendorName" />
+            } @else {
+              <div class="rw-empty"><mat-icon>folder_off</mat-icon> {{ s.vendorName }} has not submitted any qualification documents yet.</div>
+            }
+          }
+        </section>
+      </mat-tab>
+
+      <!-- Checklist (answered by each vendor) -->
+      <mat-tab label="Checklist">
+        <section class="rw-section">
+          <ng-container [ngTemplateOutlet]="responsePicker" />
+          @for (group of [{ title: 'Technical offer must include', rows: checklistTechnical() }, { title: 'Commercial offer must include', rows: checklistCommercial() }]; track group.title) {
+            <h4 class="rw-subtitle">{{ group.title }}</h4>
+            <div class="rg-scroll">
+              <table class="pl-grid-table rg-table" [attr.aria-label]="group.title">
+                <thead><tr><th class="rg-sr">#</th><th style="width: 34%">Item</th><th class="rw-yn">Included</th><th>Reason (if No)</th></tr></thead>
+                <tbody>
+                  @for (c of group.rows; track c.key; let i = $index) {
+                    <tr>
+                      <td class="rg-sr">{{ i + 1 }}</td>
+                      <td>{{ c.label }}</td>
+                      <td class="rw-yn">
+                        @if (c.provided === true) { <span class="rg-yes"><mat-icon>check_circle</mat-icon> Yes</span> }
+                        @else if (c.provided === false) { <span class="rg-no"><mat-icon>cancel</mat-icon> No</span> }
+                        @else { <span class="rg-awaiting">Awaiting vendor</span> }
+                      </td>
+                      <td class="rg-pre">{{ c.reason || '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      </mat-tab>
+
+      <!-- Compliance (requirements by the buyer, answers by each vendor) -->
       <mat-tab label="Compliance">
         <section class="rw-section">
           @let compEdit = complianceEditable();
+          @let a = answerFor();
+          <ng-container [ngTemplateOutlet]="responsePicker" />
           <div class="rg-scroll">
             <table class="pl-grid-table rg-table" aria-label="Compliance items">
               <thead>
                 <tr>
                   <th class="rg-sr">Sr#</th>
-                  <th style="width: 32%">Requirement @if (compEdit) { <span class="rg-req">*</span> }</th>
+                  <th style="width: 34%">Requirement @if (compEdit) { <span class="rg-req">*</span> }</th>
                   <th style="width: 22%">Vendor Response</th>
                   <th class="rw-yn">Compliant (Yes/No)</th>
                   <th>Remarks</th>
@@ -625,45 +653,27 @@
               <tbody>
                 @for (c of compliances(); track $index; let i = $index) {
                   @let reqMissing = attempted() && compEdit && !c.requirement.trim();
-                  @let remarksMissing = attempted() && vendorEdit && c.compliant === false && !c.remarks?.trim();
+                  @let ans = c.id ? a.get(c.id) : undefined;
                   <tr>
                     <td class="rg-sr">{{ i + 1 }}</td>
                     <td>
                       @if (compEdit) {
                         <input type="text" class="rg-input" maxlength="2000" [value]="c.requirement" [class.rg-input--error]="reqMissing"
-                          (input)="setCompliance(i, { requirement: valueOf($event) })" [attr.aria-label]="'Requirement ' + (i + 1)" />
+                          (input)="setCompliance(i, valueOf($event))" [attr.aria-label]="'Requirement ' + (i + 1)" />
                         @if (reqMissing) { <div class="rg-error">Enter the requirement</div> }
                       } @else { <span class="rg-pre">{{ c.requirement }}</span> }
                       @if (c.sourceMrNumber) { <div class="rw-src">From {{ c.sourceMrNumber }}</div> }
                     </td>
-                    <td>
-                      @if (vendorEdit) {
-                        <input type="text" class="rg-input" maxlength="2000" [value]="c.vendorResponse ?? ''"
-                          (input)="setCompliance(i, { vendorResponse: valueOf($event) })" [attr.aria-label]="'Vendor response ' + (i + 1)" />
-                      } @else { <span class="rg-pre">{{ c.vendorResponse || '—' }}</span> }
-                    </td>
+                    <td class="rg-pre">{{ ans?.vendorResponse || '—' }}</td>
                     <td class="rw-yn">
-                      @if (vendorEdit && c.id) {
-                        <mat-radio-group [value]="c.compliant" (change)="setCompliance(i, { compliant: $event.value })"
-                          [class.rw-yn--error]="answerError(c, 'compliant')" [attr.aria-label]="'Compliant ' + (i + 1)">
-                          <mat-radio-button [value]="true">Yes</mat-radio-button>
-                          <mat-radio-button [value]="false">No</mat-radio-button>
-                        </mat-radio-group>
-                      } @else if (c.compliant === true) { <span class="rg-yes"><mat-icon>check_circle</mat-icon> Yes</span> }
-                      @else if (c.compliant === false) { <span class="rg-no"><mat-icon>cancel</mat-icon> No</span> }
+                      @if (ans?.compliant === true) { <span class="rg-yes"><mat-icon>check_circle</mat-icon> Yes</span> }
+                      @else if (ans?.compliant === false) { <span class="rg-no"><mat-icon>cancel</mat-icon> No</span> }
                       @else { <span class="rg-awaiting">Awaiting vendor</span> }
                     </td>
-                    <td>
-                      @if (vendorEdit) {
-                        <input type="text" class="rg-input" maxlength="2000" [value]="c.remarks ?? ''" [class.rg-input--error]="remarksMissing"
-                          (input)="setCompliance(i, { remarks: valueOf($event) })" [attr.aria-label]="'Remarks ' + (i + 1)" />
-                        @if (remarksMissing) { <div class="rg-error">Required when not compliant</div> }
-                      } @else { <span class="rg-pre">{{ c.remarks || '—' }}</span> }
-                    </td>
+                    <td class="rg-pre">{{ ans?.remarks || '—' }}</td>
                     @if (compEdit) {
                       <td class="rg-actions">
-                        <button mat-icon-button type="button" matTooltip="Delete" (click)="removeCompliance(i)"
-                          [attr.aria-label]="'Delete compliance item ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
+                        <button mat-icon-button type="button" matTooltip="Delete" (click)="removeCompliance(i)" [attr.aria-label]="'Delete compliance item ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
                       </td>
                     }
                   </tr>
@@ -672,9 +682,7 @@
                     <td class="rg-empty" [attr.colspan]="compEdit ? 6 : 5">
                       <mat-icon>fact_check</mat-icon>
                       <span>No compliance items{{ compEdit ? ' — the selected requisitions bring theirs, or add your own' : '' }}.</span>
-                      @if (compEdit) {
-                        <button mat-flat-button color="primary" type="button" (click)="addCompliance()"><mat-icon>add</mat-icon> Add compliance item</button>
-                      }
+                      @if (compEdit) { <button mat-flat-button color="primary" type="button" (click)="addCompliance()"><mat-icon>add</mat-icon> Add compliance item</button> }
                     </td>
                   </tr>
                 }
@@ -684,46 +692,45 @@
           @if (compEdit && compliances().length) {
             <div class="rg-bar">
               <span [matTooltip]="canAddCompliance() ? '' : 'Enter the last requirement before adding another'">
-                <button mat-stroked-button color="primary" type="button" (click)="addCompliance()" [disabled]="!canAddCompliance()">
-                  <mat-icon>add</mat-icon> Add compliance item
-                </button>
+                <button mat-stroked-button color="primary" type="button" (click)="addCompliance()" [disabled]="!canAddCompliance()"><mat-icon>add</mat-icon> Add compliance item</button>
               </span>
             </div>
           }
         </section>
       </mat-tab>
 
-      <!-- 11. Deviation -->
+      <!-- Deviation (each vendor's technical and commercial deviations) -->
       <mat-tab label="Deviation">
         <section class="rw-section">
-          @if (vendorEdit) {
-            <app-rfq-deviation-table [(rows)]="deviations" [editable]="true" [attempted]="attempted()" />
-          } @else {
-            <app-rfq-deviation-table [rows]="deviationRows()" [editable]="false" />
+          <ng-container [ngTemplateOutlet]="responsePicker" />
+          @if (selectedResponse()) {
+            <h4 class="rw-subtitle">Technical Deviations</h4>
+            <app-rfq-deviation-table [rows]="technicalDeviations()" [editable]="false" />
+            <h4 class="rw-subtitle">Commercial Deviations</h4>
+            <app-rfq-deviation-table [rows]="commercialDeviations()" [editable]="false" requirementLabel="Terms and Conditions" />
+          } @else if (deviationPreview().length) {
+            <p class="rw-muted rw-small">The requisitions' deviations — each vendor starts its technical deviations from these.</p>
+            <app-rfq-deviation-table [rows]="deviationPreview()" [editable]="false" />
           }
         </section>
       </mat-tab>
 
-      <!-- 12. Review -->
+      <!-- Review & Issue -->
       <mat-tab [label]="buyer ? 'Review & Issue' : 'Summary'">
         <section class="rw-section">
           <dl class="rw-facts">
-            <div><dt>RFQ No.</dt><dd>{{ h.rfqNumber || 'Generated when saved' }} · Rev {{ h.revisionNo }}</dd></div>
+            <div><dt>RFQ No.</dt><dd>{{ h.rfqNumber || 'Generated when saved' }} · Rev {{ revisionNo() }}</dd></div>
             <div><dt>Project</dt><dd>{{ selectedProject() ? selectedProject()!.code + ' — ' + selectedProject()!.projectName : (r ? r.projectCode + ' — ' + r.projectName : '—') }}</dd></div>
-            <div><dt>Vendor</dt><dd>{{ selectedVendor()?.vendorName || r?.vendorName || '—' }}</dd></div>
+            <div><dt>Vendors</dt><dd>{{ vendorIds().length }}</dd></div>
             <div><dt>Bid Closing</dt><dd>{{ h.bidClosingDate ? (h.bidClosingDate | date: 'mediumDate') : '—' }}</dd></div>
             <div><dt>Sealed Bid</dt><dd>{{ h.sealedBid ? 'Yes' : 'No' }}</dd></div>
-            <div><dt>Non-Disclosure</dt><dd>{{ ndaLabel(h.ndaScope) }}</dd></div>
+            <div><dt>RFQ Type</dt><dd>{{ ndaLabel(h.ndaScope) }}</dd></div>
             <div><dt>Requisitions</dt><dd>{{ requisitionIds().length }}</dd></div>
             <div><dt>Items</dt><dd>{{ includedLines().length }}</dd></div>
             <div><dt>Compliance items</dt><dd>{{ compliances().length }}</dd></div>
             <div><dt>Documents</dt><dd>{{ documents().length }}</dd></div>
-            @if (r?.quotedTotal != null) {
-              <div><dt>Quotation total</dt><dd>{{ r!.quotedTotal | number: '1.2-4' }} {{ r!.quotedCurrency || '' }}</dd></div>
-            }
-            @if (r?.quotedAt) { <div><dt>Quoted</dt><dd>{{ r!.quotedAt | date: 'medium' }}</dd></div> }
+            @if (r && r.status !== 'DRAFT') { <div><dt>Responses</dt><dd>{{ vendorCounts().responded }} of {{ vendorCounts().total }}</dd></div> }
           </dl>
-
           @if (buyer) {
             @if (issueBlockers().length) {
               <div class="rw-blockers">
@@ -731,23 +738,9 @@
                 <ul>@for (b of issueBlockers(); track b) { <li>{{ b }}</li> }</ul>
               </div>
             } @else {
-              <div class="rw-ready"><mat-icon>check_circle</mat-icon> Ready to issue — the vendor will be emailed the RFQ with links to acknowledge and view it.</div>
+              <div class="rw-ready"><mat-icon>check_circle</mat-icon> Ready to issue — each of the {{ vendorIds().length }} vendor{{ vendorIds().length === 1 ? '' : 's' }} is emailed separately with links to acknowledge and view the RFQ.</div>
             }
           }
-
-          @if (r?.acknowledgement; as a) {
-            <h4 class="rw-subtitle"><mat-icon>task_alt</mat-icon> Vendor Acknowledgement</h4>
-            <dl class="rw-facts">
-              <div><dt>Participation</dt><dd>{{ a.participate ? 'Yes' : 'No' }}</dd></div>
-              <div><dt>Will submit a quotation</dt><dd>{{ a.willSubmitQuotation ? 'Yes' : 'No' }}</dd></div>
-              <div><dt>Vendor Name</dt><dd>{{ a.vendorName }}</dd></div>
-              <div><dt>Contact Person</dt><dd>{{ a.contactPerson }}</dd></div>
-              <div><dt>Email / Phone</dt><dd>{{ a.email }}@if (a.phone) { · {{ a.phone }} }</dd></div>
-              <div><dt>Acknowledged</dt><dd>{{ a.acknowledgedAt | date: 'medium' }}</dd></div>
-            </dl>
-            <app-rfq-documents [documents]="a.documents" section="ACKNOWLEDGEMENT" title="Acknowledgement Documents" />
-          }
-
           @if (r?.history?.length) {
             <h4 class="rw-subtitle">History</h4>
             <app-requisition-history [events]="r!.history" [trackingId]="r!.trackingId" />
@@ -758,34 +751,22 @@
 
     <!-- ── Footer ─────────────────────────────────────────────────── -->
     <footer class="rw-footer">
-      <button mat-button type="button" (click)="backToList()" [disabled]="saving()">{{ buyer || vendorEdit || complianceEditable() ? 'Cancel' : 'Close' }}</button>
+      <button mat-button type="button" (click)="backToList()" [disabled]="saving()">{{ buyer || complianceEditable() ? 'Cancel' : 'Close' }}</button>
       <span class="rw-spacer"></span>
-      @if (tabIndex() > 0) {
-        <button mat-button type="button" (click)="previous()"><mat-icon>chevron_left</mat-icon> Back</button>
-      }
-      @if (tabIndex() < tabCount - 1) {
-        <button mat-button type="button" (click)="next()">Next <mat-icon iconPositionEnd>chevron_right</mat-icon></button>
-      }
-
+      @if (tabIndex() > 0) { <button mat-button type="button" (click)="previous()"><mat-icon>chevron_left</mat-icon> Back</button> }
+      @if (tabIndex() < tabCount - 1) { <button mat-button type="button" (click)="next()">Next <mat-icon iconPositionEnd>chevron_right</mat-icon></button> }
       @if (buyer) {
         <button mat-stroked-button type="button" (click)="save()" [disabled]="saving()"><mat-icon>save</mat-icon> Save Draft</button>
-        <span [matTooltip]="canIssue() ? '' : 'Before issuing: ' + issueBlockers().join(' · ')">
-          <button mat-raised-button color="primary" type="button" (click)="issue()" [disabled]="saving() || !canIssue()">
+        <span [matTooltip]="canIssueNow() ? '' : 'Before issuing: ' + issueBlockers().join(' · ')">
+          <button mat-raised-button color="primary" type="button" (click)="issue()" [disabled]="saving() || !canIssueNow()">
             @if (saving()) { <mat-spinner diameter="18" /> } @else { <mat-icon>send</mat-icon> }
-            Issue to Vendor
+            Issue to {{ vendorIds().length || '' }} Vendor{{ vendorIds().length === 1 ? '' : 's' }}
           </button>
         </span>
       } @else if (complianceEditable() && r) {
         <button mat-raised-button color="primary" type="button" (click)="save()" [disabled]="saving()">
           @if (saving()) { <mat-spinner diameter="18" /> } @else { <mat-icon>save</mat-icon> }
           Save Compliance
-        </button>
-      }
-      @if (vendorEdit) {
-        <button mat-stroked-button type="button" (click)="saveQuotation(false)" [disabled]="saving()"><mat-icon>save</mat-icon> Save Quotation</button>
-        <button mat-raised-button color="primary" type="button" (click)="saveQuotation(true)" [disabled]="saving()">
-          @if (saving()) { <mat-spinner diameter="18" /> } @else { <mat-icon>send</mat-icon> }
-          Submit Quotation
         </button>
       }
     </footer>

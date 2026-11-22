@@ -1,0 +1,125 @@
+@let r = data.response;
+@let prices = includePrices();
+<div class="sd">
+  <header class="sd-head">
+    <div>
+      <div class="sd-eyebrow">Share Response</div>
+      <h2 class="sd-title">{{ r.vendorName }}</h2>
+      <div class="sd-sub">RFQ {{ data.rfq.rfqNumber }} · Rev {{ data.rfq.revisionNo }}@if (r.respondedAt) { · submitted {{ r.respondedAt | date: 'medium' }} }</div>
+    </div>
+    <button mat-icon-button type="button" (click)="close()" aria-label="Close" [disabled]="sending()"><mat-icon>close</mat-icon></button>
+  </header>
+
+  <div class="sd-body">
+    <!-- Recipients -->
+    <section class="sd-section">
+      <h3 class="sd-h3"><mat-icon>group</mat-icon> Material Requisition users</h3>
+      @if (loading()) {
+        <div class="sd-state"><mat-spinner diameter="22" /> Loading users…</div>
+      } @else if (loadError()) {
+        <div class="rg-alert"><mat-icon>error_outline</mat-icon> {{ loadError() }}</div>
+      } @else if (!recipients().length) {
+        <div class="sd-state">No users are linked to this RFQ's material requisitions.</div>
+      } @else {
+        <mat-checkbox class="sd-all" [checked]="allChosen()" [indeterminate]="chosen().size > 0 && !allChosen()"
+          (change)="toggleAll($event.checked)">Select all ({{ recipients().length }})</mat-checkbox>
+        <ul class="sd-users" [class.sd-users--error]="attempted() && !chosen().size">
+          @for (u of recipients(); track u.userId) {
+            <li>
+              <mat-checkbox [checked]="chosen().has(u.userId)" (change)="toggle(u.userId, $event.checked)">
+                <span class="sd-user">
+                  <strong>{{ u.name }}</strong> <span class="sd-muted">{{ u.email }}</span>
+                  <span class="sd-roles">{{ u.roles.join(' · ') }}</span>
+                </span>
+              </mat-checkbox>
+            </li>
+          }
+        </ul>
+        @if (attempted() && !chosen().size) { <div class="rg-error">Choose at least one user</div> }
+      }
+    </section>
+
+    <section class="sd-section">
+      <mat-checkbox [checked]="prices" (change)="includePrices.set($event.checked)">Include Price Information</mat-checkbox>
+      <div class="sd-note" [class.sd-note--warn]="prices">
+        <mat-icon>{{ prices ? 'lock_open' : 'lock' }}</mat-icon>
+        {{ prices ? 'Unit and total prices, currency, other charges and totals will be included.' : 'Prices, currency and totals are left out.' }}
+      </div>
+      <mat-form-field appearance="outline" class="sd-full" subscriptSizing="dynamic">
+        <mat-label>Message (optional)</mat-label>
+        <textarea matInput rows="3" maxlength="2000" [value]="message()" (input)="message.set(valueOf($event))"></textarea>
+      </mat-form-field>
+    </section>
+
+    <!-- What will be shared (read-only) -->
+    <section class="sd-section">
+      <h3 class="sd-h3"><mat-icon>visibility</mat-icon> What they will receive</h3>
+      <dl class="sd-facts">
+        <div><dt>Lines bid</dt><dd>{{ r.bidCount }} of {{ data.rfq.items.length }}@if (r.notToBidCount) { · {{ r.notToBidCount }} not to bid }</dd></div>
+        <div><dt>Compliance</dt><dd>{{ compliance().compliant }} compliant · {{ compliance().nonCompliant.length }} not</dd></div>
+        <div><dt>Deviations</dt><dd>{{ technical().length }} technical · {{ commercial().length }} commercial</dd></div>
+        @if (prices) {
+          <div><dt>Quotation total</dt><dd>{{ r.quotedTotal != null ? (r.quotedTotal | number: '1.2-2') : '—' }} {{ r.quotedCurrency || '' }}</dd></div>
+        }
+      </dl>
+
+      <div class="rg-scroll">
+        <table class="pl-grid-table rg-table sd-table" aria-label="Materials">
+          <thead>
+            <tr>
+              <th class="rg-sr">#</th><th>Material</th><th>RFQ Qty</th><th>Bid</th><th>Delivery</th>
+              @if (prices) { <th>Unit Price</th><th>Total</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (l of lines(); track l.item.id) {
+              <tr>
+                <td class="rg-sr">{{ l.item.lineNumber }}</td>
+                <td><span class="rw-mono">{{ l.item.itemCode }}</span><br />{{ l.item.description }}</td>
+                <td class="rg-num">{{ l.item.rfqQuantity | number: '1.0-3' }} {{ l.item.uom || '' }}</td>
+                <td>
+                  @switch (l.quote?.bidStatus) {
+                    @case ('BID') { <span class="rg-yes">Bid</span> }
+                    @case ('NOT_TO_BID') { <span class="rg-no">Not to Bid</span> }
+                    @default { <span class="rg-awaiting">—</span> }
+                  }
+                </td>
+                <td>{{ l.quote?.deliveryDuration || '—' }}</td>
+                @if (prices) {
+                  <td class="rg-num">{{ l.quote?.unitPrice != null ? (l.quote!.unitPrice | number: '1.2-4') : '—' }}</td>
+                  <td class="rg-num">{{ l.quote?.totalPrice != null ? (l.quote!.totalPrice | number: '1.2-4') : '—' }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (compliance().nonCompliant.length) {
+        <h4 class="sd-h4">Not compliant</h4>
+        <ul class="sd-list">
+          @for (n of compliance().nonCompliant; track $index) { <li>{{ n.requirement }}@if (n.remarks) { — <em>{{ n.remarks }}</em> }</li> }
+        </ul>
+      }
+      @for (group of [{ title: 'Technical deviations', rows: technical() }, { title: 'Commercial deviations', rows: commercial() }]; track group.title) {
+        @if (group.rows.length) {
+          <h4 class="sd-h4">{{ group.title }}</h4>
+          <ul class="sd-list">
+            @for (d of group.rows; track $index) {
+              <li><strong>{{ d.clauseNo }}</strong> — {{ d.rfqRequirement }} · {{ d.vendorDeviation ? 'Deviation' : 'No deviation' }}@if (d.justification) { — <em>{{ d.justification }}</em> }</li>
+            }
+          </ul>
+        }
+      }
+    </section>
+  </div>
+
+  <footer class="sd-foot">
+    <button mat-button type="button" (click)="close()" [disabled]="sending()">Cancel</button>
+    <span class="sd-spacer"></span>
+    <button mat-raised-button color="primary" type="button" (click)="send()" [disabled]="sending() || loading() || !recipients().length">
+      @if (sending()) { <mat-spinner diameter="18" /> } @else { <mat-icon>send</mat-icon> }
+      Send to {{ chosen().size || '' }} user{{ chosen().size === 1 ? '' : 's' }}
+    </button>
+  </footer>
+</div>

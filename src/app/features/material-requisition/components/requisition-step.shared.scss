@@ -181,6 +181,10 @@
   }
 
   .mr-muted { color: #8098b8; }
+
+  // Quantities line up on the right.
+  td.mr-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mr-closed { color: #b26a00; }
 }
 
 .table-empty {
