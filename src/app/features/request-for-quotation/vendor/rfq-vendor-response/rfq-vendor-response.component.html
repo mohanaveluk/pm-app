@@ -18,33 +18,44 @@
           <div class="rw-eyebrow">Request for Quotation — your response</div>
           <h1 class="rw-title">
             <span class="rw-code">{{ r.rfqNumber }}</span>
-            @if (r.revisionNo) { <span class="rw-rev">Rev {{ r.revisionNo }}</span> }
+            <span class="rw-rev">Rev {{ r.revisionNo }}</span>
             <span class="rw-desc">{{ r.subject }}</span>
           </h1>
           <div class="rw-meta">
             {{ r.projectName }}@if (r.clientName) { · {{ r.clientName }} }
             @if (r.bidClosingDate) { · Bid closes {{ r.bidClosingDate | date: 'mediumDate' }} }
-            @if (r.quotedAt) { · Submitted {{ r.quotedAt | date: 'medium' }} }
+            @if (own()?.respondedAt) { · Submitted {{ own()!.respondedAt | date: 'medium' }} }
           </div>
         </div>
       </div>
       <div class="rw-header__side">
-        <mat-chip [class]="statusClass(r.status)" [matTooltip]="statusHint(r.status)">{{ statusText(r.status) }}</mat-chip>
+        <span class="rw-vs rw-vs--{{ (myStatus() ?? 'issued').toLowerCase() }}">{{ myStatusText(myStatus()) }}</span>
+        @if (r.status !== 'ISSUED') {
+          <mat-chip [class]="statusClass(r.status)" [matTooltip]="statusHint(r.status)">{{ statusText(r.status) }}</mat-chip>
+        }
         @if (canDownload(r.status)) {
-          <button mat-stroked-button (click)="downloadPdf(r)" [disabled]="downloading() === r.id" matTooltip="Download the RFQ and your response as a PDF">
-            @if (downloading() === r.id) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
+          <button mat-stroked-button (click)="downloadPdf()" [disabled]="downloading()" matTooltip="Download the RFQ and your response as a PDF">
+            @if (downloading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
             Download PDF
           </button>
         }
       </div>
     </header>
 
-    @if (r.status === 'ISSUED') {
+    @if (r.status === 'SUPERSEDED') {
+      <div class="rw-note rw-note--old">
+        <mat-icon>history</mat-icon>
+        <span class="vr-grow">A newer revision of this RFQ has been issued — Rev {{ r.revisionNo }} and your response to it are read-only. Respond to the latest revision from your RFQ list.</span>
+        <button mat-stroked-button (click)="backToList()">My RFQs</button>
+      </div>
+    } @else if (myStatus() === 'ISSUED' && r.status === 'ISSUED') {
       <div class="rw-note">
         <mat-icon>task_alt</mat-icon>
         <span class="vr-grow">Acknowledge this RFQ first — then you can prepare and submit your response.</span>
         <button mat-flat-button color="primary" (click)="acknowledge()">Acknowledge RFQ</button>
       </div>
+    } @else if (myStatus() === 'DECLINED') {
+      <div class="rw-note rw-note--old"><mat-icon>block</mat-icon> You declined this RFQ — it is shown read-only.</div>
     } @else if (!edit) {
       <div class="rw-note"><mat-icon>lock</mat-icon> This RFQ is {{ statusText(r.status).toLowerCase() }} — your response is shown read-only.</div>
     } @else {
@@ -93,12 +104,12 @@
             <div><dt>Project</dt><dd>{{ r.projectName || '—' }}</dd></div>
             <div><dt>Client</dt><dd>{{ r.clientName || '—' }}</dd></div>
             <div><dt>Sealed Bid</dt><dd>{{ r.sealedBid ? 'Yes' : 'No' }}</dd></div>
-            <div><dt>Non-Disclosure Agreement</dt><dd>{{ ndaLabel() }}</dd></div>
+            <div><dt>RFQ Type</dt><dd>{{ bidType() }}</dd></div>
             <div><dt>Contact Person</dt><dd>{{ r.contactName || '—' }}@if (r.contactEmail) { <br /><span class="rw-muted">{{ r.contactEmail }}</span> }@if (r.contactPhone) { · <span class="rw-muted">{{ r.contactPhone }}</span> }</dd></div>
           </dl>
           <div class="rw-to">
-            <strong>To: {{ r.vendorName }}</strong>
-            @if (r.vendorAddress) { <div>{{ r.vendorAddress }}</div> }
+            <strong>To: {{ own()?.vendorName }}</strong>
+            @if (own()?.vendorAddress) { <div>{{ own()!.vendorAddress }}</div> }
           </div>
           <div class="vr-field">
             <div class="vr-label">Subject</div>
@@ -171,9 +182,20 @@
                   matTooltip="Quoted currency → USD; applied to every line" />
               </mat-form-field>
             }
+            @if (edit) {
+              <span class="vr-allbid">All lines:
+                <button mat-button type="button" (click)="setAllBid('BID')">Bid</button>
+                <button mat-button type="button" (click)="setAllBid('NOT_TO_BID')">Not to Bid</button>
+              </span>
+            }
             <span class="rw-spacer"></span>
-            <span class="rw-pill rw-pill--info">{{ progress().priced }} of {{ progress().items }} priced</span>
+            <span class="rw-pill rw-pill--info">{{ progress().bid }} bid · {{ progress().notToBid }} not to bid · {{ progress().items - progress().decided }} to decide</span>
           </div>
+          <p class="rw-muted rw-small vr-bidnote">
+            <mat-icon>info_outline</mat-icon>
+            Bid only for the materials you can supply. Mark the others <strong>Not to Bid</strong> — they need no price and are left out of your totals.
+            A unit price of 0 means you offer that material free of charge, not that you do not bid.
+          </p>
 
           <div class="rg-scroll">
             <table class="pl-grid-table rg-table rw-schedule" aria-label="Price schedule">
@@ -184,6 +206,7 @@
                   <th style="min-width: 220px">Description</th>
                   <th>UOM</th>
                   <th>RFQ Qty</th>
+                  <th class="vr-bidcol">Bid</th>
                   <th class="rw-vcol">Unit Price ({{ currencyLabel() }})</th>
                   <th class="rw-vcol">Total Price ({{ currencyLabel() }})</th>
                   <th class="rw-vcol">Exchange Rate</th>
@@ -194,16 +217,32 @@
               </thead>
               <tbody>
                 @for (row of priceRows(); track row.id; let i = $index) {
-                  <tr>
+                  @let nb = row.bidStatus === 'NOT_TO_BID';
+                  <tr [class.rw-row--nobid]="nb">
                     <td class="rg-sr">{{ i + 1 }}</td>
                     <td class="rw-mono">{{ row.itemCode }}</td>
                     <td>{{ row.description }}</td>
                     <td>{{ row.uom || '—' }}</td>
                     <td class="rg-num"><strong>{{ row.rfqQuantity | number: '1.0-3' }}</strong></td>
-                    @if (edit) {
+                    <td class="vr-bidcol">
+                      @if (edit) {
+                        <mat-button-toggle-group class="vr-bid" [value]="row.bidStatus" (change)="setBid(row.id, $event.value)"
+                          [class.vr-bid--error]="attempted() && submitAttempted() && !row.bidStatus" [attr.aria-label]="'Bid line ' + (i + 1)" hideSingleSelectionIndicator>
+                          <mat-button-toggle value="BID">Bid</mat-button-toggle>
+                          <mat-button-toggle value="NOT_TO_BID">Not to Bid</mat-button-toggle>
+                        </mat-button-toggle-group>
+                      } @else {
+                        @switch (row.bidStatus) {
+                          @case ('BID') { <span class="rg-yes">Bid</span> }
+                          @case ('NOT_TO_BID') { <span class="rg-no">Not to Bid</span> }
+                          @default { <span class="rg-awaiting">—</span> }
+                        }
+                      }
+                    </td>
+                    @if (edit && !nb) {
                       <td class="rw-vcol rw-price">
                         <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="row.unitPrice ?? ''"
-                          [class.rg-input--error]="attempted() && submitAttempted() && row.unitPrice == null"
+                          [class.rg-input--error]="attempted() && submitAttempted() && row.bidStatus === 'BID' && row.unitPrice == null"
                           (input)="setPrice(row.id, { unitPrice: numberOf($event) })" [attr.aria-label]="'Unit price ' + (i + 1)" />
                       </td>
                       <td class="rw-vcol rg-num">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
@@ -216,27 +255,28 @@
                         <input type="text" class="rg-input" maxlength="100" [value]="row.deliveryDuration ?? ''" placeholder="e.g. 6 weeks"
                           (input)="setPrice(row.id, { deliveryDuration: valueOf($event) })" [attr.aria-label]="'Delivery ' + (i + 1)" />
                       </td>
-                      <td class="rw-vcol">
-                        <input type="text" class="rg-input" maxlength="2000" [value]="row.remarks ?? ''"
-                          (input)="setPrice(row.id, { remarks: valueOf($event) })" [attr.aria-label]="'Remarks ' + (i + 1)" />
-                      </td>
                     } @else {
-                      <td class="rw-vcol rg-num">{{ row.unitPrice != null ? (row.unitPrice | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rg-num">{{ !nb && row.unitPrice != null ? (row.unitPrice | number: '1.2-4') : '—' }}</td>
                       <td class="rw-vcol rg-num">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
-                      <td class="rw-vcol rg-num">{{ row.exchangeRate != null ? (row.exchangeRate | number: '1.0-6') : '—' }}</td>
+                      <td class="rw-vcol rg-num">{{ !nb && row.exchangeRate != null ? (row.exchangeRate | number: '1.0-6') : '—' }}</td>
                       <td class="rw-vcol rg-num">{{ row.usd != null ? (row.usd | number: '1.2-4') : '—' }}</td>
-                      <td class="rw-vcol">{{ row.deliveryDuration || '—' }}</td>
-                      <td class="rw-vcol rg-pre">{{ row.remarks || '—' }}</td>
+                      <td class="rw-vcol">{{ !nb ? (row.deliveryDuration || '—') : '—' }}</td>
                     }
+                    <td class="rw-vcol">
+                      @if (edit) {
+                        <input type="text" class="rg-input" maxlength="2000" [value]="row.remarks ?? ''" [placeholder]="nb ? 'Why not (optional)' : ''"
+                          (input)="setPrice(row.id, { remarks: valueOf($event) })" [attr.aria-label]="'Remarks ' + (i + 1)" />
+                      } @else { <span class="rg-pre">{{ row.remarks || '—' }}</span> }
+                    </td>
                   </tr>
                 } @empty {
-                  <tr><td class="rg-empty" colspan="11"><span>No items.</span></td></tr>
+                  <tr><td class="rg-empty" colspan="12"><span>No items.</span></td></tr>
                 }
               </tbody>
               @if (priceRows().length) {
                 <tfoot>
                   <tr class="rw-total">
-                    <td colspan="6" class="rg-num">Items total</td>
+                    <td colspan="7" class="rg-num">Bid lines total</td>
                     <td class="rw-vcol rg-num"><strong>{{ totals().items | number: '1.2-4' }}</strong></td>
                     <td class="rw-vcol"></td>
                     <td class="rw-vcol rg-num"><strong>{{ totals().usd | number: '1.2-4' }}</strong></td>
@@ -253,8 +293,9 @@
               <thead>
                 <tr>
                   <th class="rg-sr">#</th>
-                  <th>Title</th>
-                  <th style="width: 200px">Amount ({{ currencyLabel() }})</th>
+                  <th style="width: 26%">Title</th>
+                  <th>Charge Description</th>
+                  <th class="rg-num" style="width: 200px">Amount ({{ currencyLabel() }})</th>
                   @if (edit) { <th class="rg-actions"><span class="cdk-visually-hidden">Delete</span></th> }
                 </tr>
               </thead>
@@ -269,6 +310,10 @@
                           (input)="setCharge(i, { title: valueOf($event) })" [attr.aria-label]="'Charge title ' + (i + 1)" />
                       </td>
                       <td>
+                        <textarea class="rg-input" rows="1" maxlength="1000" [value]="c.description ?? ''" placeholder="Optional — what the charge covers"
+                          (input)="setCharge(i, { description: valueOf($event) })" [attr.aria-label]="'Charge description ' + (i + 1)"></textarea>
+                      </td>
+                      <td>
                         <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="c.amount ?? ''"
                           [class.rg-input--error]="attempted() && c.amount == null"
                           (input)="setCharge(i, { amount: numberOf($event) })" [attr.aria-label]="'Charge amount ' + (i + 1)" />
@@ -280,16 +325,17 @@
                       </td>
                     } @else {
                       <td>{{ c.title }}</td>
+                      <td class="rg-pre">{{ c.description || '—' }}</td>
                       <td class="rg-num">{{ c.amount | number: '1.2-4' }}</td>
                     }
                   </tr>
                 } @empty {
-                  <tr><td class="rg-empty" [attr.colspan]="edit ? 4 : 3"><span>No other charges.</span></td></tr>
+                  <tr><td class="rg-empty" [attr.colspan]="edit ? 5 : 4"><span>No other charges.</span></td></tr>
                 }
               </tbody>
               <tfoot>
-                <tr class="rw-total"><td colspan="2" class="rg-num">Other charges total</td><td class="rg-num"><strong>{{ totals().charges | number: '1.2-4' }}</strong></td>@if (edit) { <td></td> }</tr>
-                <tr class="rw-total"><td colspan="2" class="rg-num">Quotation total ({{ currencyLabel() }})</td><td class="rg-num"><strong>{{ totals().grand | number: '1.2-4' }}</strong></td>@if (edit) { <td></td> }</tr>
+                <tr class="rw-total"><td colspan="3" class="rg-num">Other charges total</td><td class="rg-num"><strong>{{ totals().charges | number: '1.2-4' }}</strong></td>@if (edit) { <td></td> }</tr>
+                <tr class="rw-total"><td colspan="3" class="rg-num">Quotation total ({{ currencyLabel() }})</td><td class="rg-num"><strong>{{ totals().grand | number: '1.2-4' }}</strong></td>@if (edit) { <td></td> }</tr>
               </tfoot>
             </table>
           </div>
@@ -309,7 +355,7 @@
         <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Vendor Qualification</ng-template>
         <section class="rw-section">
           <h4 class="rw-subtitle"><mat-icon>verified_user</mat-icon> Your Vendor Master documents</h4>
-          <p class="rw-muted rw-small">Confirm each document is valid for this RFQ, or upload an updated version for it.</p>
+          <p class="rw-muted rw-small">All your active Vendor Master documents are included in your response automatically. Upload an updated version for this RFQ if one has changed.</p>
           @if (!masterRows().length) {
             <div class="rw-empty"><mat-icon>folder_off</mat-icon> You have no active documents in the Vendor Master.</div>
           } @else {
@@ -317,32 +363,23 @@
               <table class="pl-grid-table rg-table rw-vdocs" aria-label="Vendor Master documents">
                 <thead>
                   <tr>
-                    <th class="rg-sr">#</th><th>Document Type</th><th>File</th><th>Expiry Date</th>
-                    <th class="vr-ok">OK for this RFQ</th><th>For this RFQ</th>
-                    @if (edit) { <th class="vr-actions">Update</th> }
+                    <th class="rg-sr">#</th><th>Document Type</th><th>File</th><th>Expiry Date</th><th>In this response</th>
+                    @if (edit) { <th class="vr-actions">Updated version</th> }
                   </tr>
                 </thead>
                 <tbody>
                   @for (m of masterRows(); track m.master.id; let i = $index) {
-                    <tr [class.vr-pending]="attempted() && submitAttempted() && m.state === 'pending'">
+                    <tr>
                       <td class="rg-sr">{{ i + 1 }}</td>
                       <td>{{ humanize(m.master.documentType) }}</td>
-                      <td class="rw-file">
-                        <a [href]="m.master.documentUrl" target="_blank" rel="noopener" download>{{ m.master.fileName || 'Download' }}</a>
-                      </td>
+                      <td class="rw-file"><a [href]="m.master.documentUrl" target="_blank" rel="noopener" download>{{ m.master.fileName || 'Download' }}</a></td>
                       <td>{{ m.master.expiryDate ? (m.master.expiryDate | date: 'mediumDate') : '—' }}</td>
-                      <td class="vr-ok">
-                        <mat-checkbox [checked]="m.state === 'confirmed'" [disabled]="!edit || m.state === 'updated'"
-                          (change)="confirmMaster(m, $event.checked)" [attr.aria-label]="'OK: ' + humanize(m.master.documentType)" />
-                      </td>
                       <td>
-                        @switch (m.state) {
-                          @case ('confirmed') { <span class="rg-yes"><mat-icon>check_circle</mat-icon> Confirmed</span> }
-                          @case ('updated') {
-                            <span class="vr-updated"><mat-icon>upload_file</mat-icon> Updated</span>
-                            <a class="vr-small" [href]="m.linked!.documentUrl" target="_blank" rel="noopener" download>{{ m.linked!.fileName }}</a>
-                          }
-                          @default { <span class="rg-awaiting">Not confirmed</span> }
+                        @if (m.state === 'updated') {
+                          <span class="vr-updated"><mat-icon>upload_file</mat-icon> Updated</span>
+                          <a class="vr-small" [href]="m.linked!.documentUrl" target="_blank" rel="noopener" download>{{ m.linked!.fileName }}</a>
+                        } @else {
+                          <span class="rg-yes"><mat-icon>check_circle</mat-icon> Included</span>
                         }
                       </td>
                       @if (edit) {
@@ -350,10 +387,10 @@
                           <input #upd type="file" hidden (change)="updateMaster(m, $event)" />
                           <button mat-stroked-button type="button" (click)="upd.click()" [disabled]="uploading() === m.master.id">
                             @if (uploading() === m.master.id) { <mat-spinner diameter="16" /> } @else { <mat-icon>swap_horiz</mat-icon> }
-                            Update
+                            Upload newer
                           </button>
                           @if (m.state === 'updated') {
-                            <button mat-icon-button type="button" matTooltip="Use the Vendor Master version instead" (click)="confirmMaster(m, false)"
+                            <button mat-icon-button type="button" matTooltip="Use the Vendor Master version instead" (click)="revertMaster(m)"
                               [attr.aria-label]="'Undo update ' + humanize(m.master.documentType)"><mat-icon>undo</mat-icon></button>
                           }
                         </td>
@@ -365,9 +402,16 @@
             </div>
           }
 
-          <app-rfq-documents [(documents)]="documents" section="VENDOR_QUALIFICATION" title="Additional Qualification Documents"
-            [editable]="edit" [locked]="othersDocument" [rowFilter]="additionalOnly"
-            emptyText="Upload any further qualification documents for this RFQ." />
+          @if (r.additionalQualificationRequirements) {
+            <div class="vr-required">
+              <h4 class="rw-subtitle"><mat-icon>assignment</mat-icon> Additional Qualification Documents required by the buyer</h4>
+              <p class="rg-pre">{{ r.additionalQualificationRequirements }}</p>
+              @if (edit) { <p class="rw-muted rw-small">Upload these documents below.</p> }
+            </div>
+          }
+          <app-rfq-documents [(documents)]="qualification" section="VENDOR_QUALIFICATION" title="Additional Qualification Documents"
+            [editable]="edit" [rowFilter]="additionalOnly"
+            emptyText="Upload any further qualification documents for this RFQ (optional)." />
         </section>
       </mat-tab>
 
@@ -480,7 +524,10 @@
         <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Deviation</ng-template>
         <section class="rw-section">
           <p class="rw-muted rw-small">Clause No. and RFQ Requirement are required. Tick Vendor Deviation when you deviate; when it is not ticked, give the justification.</p>
-          <app-rfq-deviation-table [(rows)]="deviations" [editable]="edit" [attempted]="attempted()" />
+          <h4 class="rw-subtitle">Technical Deviations</h4>
+          <app-rfq-deviation-table [(rows)]="technicalDeviations" [editable]="edit" [attempted]="attempted()" />
+          <h4 class="rw-subtitle">Commercial Deviations</h4>
+          <app-rfq-deviation-table [(rows)]="commercialDeviations" [editable]="edit" [attempted]="attempted()" requirementLabel="Terms and Conditions" />
         </section>
       </mat-tab>
 
@@ -490,14 +537,14 @@
           @let p = progress();
           <dl class="rw-facts">
             <div><dt>Quoted currency</dt><dd>{{ quotedCurrency() || '—' }}</dd></div>
-            <div><dt>Items priced</dt><dd>{{ p.priced }} of {{ p.items }}</dd></div>
-            <div><dt>Quotation total</dt><dd>{{ totals().grand | number: '1.2-4' }} {{ quotedCurrency() }}</dd></div>
+            <div><dt>Lines</dt><dd>{{ p.bid }} bid · {{ p.notToBid }} not to bid · {{ p.items - p.decided }} to decide</dd></div>
+            <div><dt>Quotation total (bid lines + charges)</dt><dd>{{ totals().grand | number: '1.2-4' }} {{ quotedCurrency() }}</dd></div>
             <div><dt>Total (USD)</dt><dd>{{ totals().usd | number: '1.2-4' }}</dd></div>
-            <div><dt>Qualification documents</dt><dd>{{ p.documents }} of {{ p.masters }} confirmed / updated</dd></div>
+            <div><dt>Qualification documents</dt><dd>{{ p.documents }} included</dd></div>
             <div><dt>Checklist</dt><dd>{{ p.checklist }} of {{ p.checklistTotal }} answered</dd></div>
             <div><dt>Compliance</dt><dd>{{ p.compliance }} of {{ p.complianceTotal }} answered</dd></div>
-            <div><dt>Deviations</dt><dd>{{ p.deviations }}</dd></div>
-            @if (r.quotedAt) { <div><dt>Last submitted</dt><dd>{{ r.quotedAt | date: 'medium' }}</dd></div> }
+            <div><dt>Deviations</dt><dd>{{ p.technical }} technical · {{ p.commercial }} commercial</dd></div>
+            @if (own()?.respondedAt) { <div><dt>Last submitted</dt><dd>{{ own()!.respondedAt | date: 'medium' }}</dd></div> }
           </dl>
           @if (edit) {
             @if (submitIssues().length) {

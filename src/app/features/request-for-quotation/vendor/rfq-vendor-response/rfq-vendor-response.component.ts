@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { lastValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -20,21 +20,45 @@ import { RfqService } from '../../services/rfq.service';
 import { RfqDocumentsComponent } from '../../components/rfq-documents/rfq-documents.component';
 import { RfqDeviationTableComponent, deviationIssues } from '../../components/rfq-deviation-table/rfq-deviation-table.component';
 import {
-  COMMERCIAL_FIELDS, OTHER_CHARGE_SUGGESTIONS, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, Rfq, RfqChecklistItem, RfqCompliance,
-  RfqDeviation, RfqDocument, RfqItem, RfqOtherCharge, RfqStatus, RfqTextFieldDef, RfqVendorDocument,
-  RfqVendorResponseRequest, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel,
+  COMMERCIAL_FIELDS, OTHER_CHARGE_SUGGESTIONS, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
+  RfqChecklistItem, RfqDeviation, RfqDocument, RfqOtherCharge, RfqStatus, RfqTextFieldDef, RfqVendorDocument,
+  RfqVendorResponse, RfqVendorResponseRequest, RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel,
 } from '../../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../../models/rfq-pdf';
 
-type PriceRow = Pick<RfqItem, 'id' | 'lineNumber' | 'mrNumber' | 'itemCode' | 'description' | 'uom' | 'rfqQuantity'
-  | 'unitPrice' | 'exchangeRate' | 'deliveryDuration' | 'remarks'>;
+/** One price-schedule line with the vendor's answer. */
+interface PriceRow {
+  id: string;
+  lineNumber: number;
+  mrNumber: string | null;
+  itemCode: string;
+  description: string;
+  uom: string | null;
+  rfqQuantity: number;
+  bidStatus: RfqBidStatus | null;
+  unitPrice: number | null;
+  exchangeRate: number | null;
+  deliveryDuration: string | null;
+  remarks: string | null;
+}
 
-/** A Vendor Master document and what the vendor did with it for this RFQ. */
+/** One compliance requirement with the vendor's answer. */
+interface ComplianceRow {
+  id: string;
+  sequence: number;
+  requirement: string;
+  sourceMrNumber: string | null;
+  vendorResponse: string | null;
+  compliant: boolean | null;
+  remarks: string | null;
+}
+
+/** A Vendor Master document and the version in this response. */
 interface MasterRow {
   master: RfqVendorDocument;
-  /** The RFQ's qualification document that points at it, if any. */
   linked: RfqDocument | null;
-  state: 'pending' | 'confirmed' | 'updated';
+  /** included: as in the Vendor Master · updated: a newer file for this RFQ. */
+  state: 'included' | 'updated';
 }
 
 const num = (v: string): number | null => {
@@ -47,18 +71,19 @@ const round = (v: number, places = 4) => Math.round(v * 10 ** places) / 10 ** pl
 const humanize = (v: string) => v.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 /**
- * The vendor's view of an RFQ and its response (external users). Every tab of
- * the RFQ package is shown read-only; the vendor edits only its own parts —
- * Price Schedule, Vendor Qualification, Checklist, Compliance answers and
- * Deviations — and submits the response, which emails the buyer and marks the
- * RFQ "Response Submitted". It can revise the response until the buyer
- * completes or approves the RFQ.
+ * The vendor's view of an RFQ revision and its own response (external users).
+ * The buyer's package is read-only. The vendor edits only its own response —
+ * Price Schedule (Bid / Not to Bid per line), Vendor Qualification (every
+ * Vendor Master document is included automatically), Checklist, Compliance
+ * answers and Technical / Commercial Deviations — and submits it, which emails
+ * the buyer. It can revise the response until the revision is closed or a
+ * newer revision is issued.
  */
 @Component({
   selector: 'app-rfq-vendor-response',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, DecimalPipe, NgTemplateOutlet, MatButtonModule, MatCheckboxModule, MatChipsModule, MatFormFieldModule,
+    DatePipe, DecimalPipe, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatProgressSpinnerModule, MatRadioModule, MatTabsModule, MatTooltipModule,
     RfqDocumentsComponent, RfqDeviationTableComponent,
   ],
@@ -86,35 +111,40 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly saving = signal(false);
+  protected readonly downloading = signal(false);
   protected readonly uploading = signal<string | null>(null);
   protected readonly tabIndex = signal(0);
   protected readonly attempted = signal(false);
   protected readonly submitAttempted = signal(false);
 
   protected readonly rfq = signal<Rfq | null>(null);
+  protected readonly own = signal<RfqVendorResponse | null>(null);
   protected readonly prices = signal<PriceRow[]>([]);
   protected readonly otherCharges = signal<RfqOtherCharge[]>([]);
   protected readonly checklist = signal<RfqChecklistItem[]>([]);
-  protected readonly compliances = signal<RfqCompliance[]>([]);
-  protected readonly deviations = signal<RfqDeviation[]>([]);
-  protected readonly documents = signal<RfqDocument[]>([]);
+  protected readonly compliances = signal<ComplianceRow[]>([]);
+  protected readonly technicalDeviations = signal<RfqDeviation[]>([]);
+  protected readonly commercialDeviations = signal<RfqDeviation[]>([]);
+  protected readonly qualification = signal<RfqDocument[]>([]);
   protected readonly quotedCurrency = signal('');
   protected readonly vendorDocuments = signal<RfqVendorDocument[]>([]);
 
   protected readonly editable = computed(() => !!this.rfq()?.permissions?.canEditVendor);
-  protected readonly viewerEmail = computed(() => this.rfq()?.permissions?.viewerEmail ?? '');
+  protected readonly myStatus = computed<RfqVendorStatus | null>(() => this.own()?.status ?? null);
   protected readonly currencyLabel = computed(() => this.quotedCurrency().trim() || 'quoted currency');
 
   // ── Price schedule ───────────────────────────────────────────────
 
   protected readonly priceRows = computed(() => this.prices().map((r) => {
-    const total = r.unitPrice != null ? round(r.unitPrice * r.rfqQuantity) : null;
+    const bid = r.bidStatus === 'BID';
+    const total = bid && r.unitPrice != null ? round(r.unitPrice * r.rfqQuantity) : null;
     const usd = total != null && r.exchangeRate != null ? round(total * r.exchangeRate) : null;
     return { ...r, total, usd };
   }));
 
+  /** Totals of the lines bid for (Not to Bid lines are left out). */
   protected readonly totals = computed(() => {
-    const rows = this.priceRows();
+    const rows = this.priceRows().filter((r) => r.bidStatus === 'BID');
     const items = rows.reduce((s, r) => s + (r.total ?? 0), 0);
     const usd = rows.reduce((s, r) => s + (r.usd ?? 0), 0);
     const charges = this.otherCharges().reduce((s, c) => s + (c.amount ?? 0), 0);
@@ -123,17 +153,13 @@ export class RfqVendorResponseComponent implements OnInit {
 
   // ── Qualification ────────────────────────────────────────────────
 
-  /** Buyer's qualification documents are read-only for the vendor. */
-  protected readonly othersDocument = (d: RfqDocument): boolean =>
-    !!d.uploadedBy && d.uploadedBy.toLowerCase() !== this.viewerEmail().toLowerCase();
-  /** The "additional documents" list leaves out the ones linked to a Vendor Master document. */
-  protected readonly additionalOnly = (d: RfqDocument): boolean => !d.vendorDocumentId;
-
+  /** Every active Vendor Master document is part of the response (as is, or an updated file for this RFQ). */
   protected readonly masterRows = computed<MasterRow[]>(() => this.vendorDocuments().map((m) => {
-    const linked = this.documents().find((d) => d.section === 'VENDOR_QUALIFICATION' && d.vendorDocumentId === m.id) ?? null;
-    const state = !linked ? 'pending' : linked.documentUrl === m.documentUrl ? 'confirmed' : 'updated';
-    return { master: m, linked, state };
+    const linked = this.qualification().find((d) => d.vendorDocumentId === m.id) ?? null;
+    return { master: m, linked, state: linked && linked.documentUrl !== m.documentUrl ? 'updated' : 'included' };
   }));
+  /** Documents uploaded in addition (not linked to the Vendor Master). */
+  protected readonly additionalOnly = (d: RfqDocument): boolean => !d.vendorDocumentId;
 
   // ── Checklist ────────────────────────────────────────────────────
 
@@ -145,19 +171,20 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly progress = computed(() => {
     const items = this.prices();
     return {
-      priced: items.filter((r) => r.unitPrice != null).length,
+      decided: items.filter((r) => r.bidStatus).length,
+      bid: items.filter((r) => r.bidStatus === 'BID').length,
+      notToBid: items.filter((r) => r.bidStatus === 'NOT_TO_BID').length,
       items: items.length,
-      documents: this.masterRows().filter((m) => m.state !== 'pending').length,
-      masters: this.masterRows().length,
+      documents: this.vendorDocuments().length + this.qualification().filter((d) => !d.vendorDocumentId).length,
       checklist: this.checklist().filter((c) => c.provided != null).length,
       checklistTotal: this.checklist().length,
       compliance: this.compliances().filter((c) => c.compliant != null).length,
       complianceTotal: this.compliances().length,
-      deviations: this.deviations().length,
+      technical: this.technicalDeviations().length,
+      commercial: this.commercialDeviations().length,
     };
   });
 
-  /** What still stops the vendor from submitting (shown on the last tab). */
   protected readonly submitIssues = computed(() => this.issues(true));
 
   // ── Lifecycle ────────────────────────────────────────────────────
@@ -193,32 +220,42 @@ export class RfqVendorResponseComponent implements OnInit {
 
   private apply(rfq: Rfq): void {
     this.rfq.set(rfq);
-    this.prices.set(rfq.items.slice().sort((a, b) => a.lineNumber - b.lineNumber).map((i) => ({
-      id: i.id, lineNumber: i.lineNumber, mrNumber: i.mrNumber, itemCode: i.itemCode, description: i.description, uom: i.uom,
-      rfqQuantity: i.rfqQuantity, unitPrice: i.unitPrice, exchangeRate: i.exchangeRate,
-      deliveryDuration: i.deliveryDuration, remarks: i.remarks,
-    })));
-    this.otherCharges.set(rfq.otherCharges.map((c) => ({ ...c })));
-    this.checklist.set(rfq.checklist.map((c) => ({ ...c })));
-    this.compliances.set(rfq.compliances.map((c) => ({ ...c })));
-    this.deviations.set(rfq.deviations.map((d) => ({ ...d })));
-    this.documents.set(rfq.documents.map((d) => ({ ...d })));
-    this.quotedCurrency.set(rfq.quotedCurrency ?? '');
+    const own = rfq.responses[0] ?? null;
+    this.own.set(own);
+    const quotes = new Map((own?.quotes ?? []).map((q) => [q.rfqItemId, q]));
+    this.prices.set(rfq.items.slice().sort((a, b) => a.lineNumber - b.lineNumber).map((i) => {
+      const q = quotes.get(i.id);
+      return {
+        id: i.id, lineNumber: i.lineNumber, mrNumber: i.mrNumber, itemCode: i.itemCode, description: i.description, uom: i.uom,
+        rfqQuantity: i.rfqQuantity, bidStatus: q?.bidStatus ?? null, unitPrice: q?.unitPrice ?? null, exchangeRate: q?.exchangeRate ?? null,
+        deliveryDuration: q?.deliveryDuration ?? null, remarks: q?.remarks ?? null,
+      };
+    }));
+    const answers = new Map((own?.complianceAnswers ?? []).map((a) => [a.rfqComplianceId, a]));
+    this.compliances.set(rfq.compliances.filter((c) => !!c.id).map((c) => {
+      const a = answers.get(c.id!);
+      return {
+        id: c.id!, sequence: c.sequence, requirement: c.requirement, sourceMrNumber: c.sourceMrNumber,
+        vendorResponse: a?.vendorResponse ?? null, compliant: a?.compliant ?? null, remarks: a?.remarks ?? null,
+      };
+    }));
+    this.otherCharges.set((own?.otherCharges ?? []).map((c) => ({ ...c })));
+    this.checklist.set((own?.checklist ?? []).map((c) => ({ ...c })));
+    this.technicalDeviations.set((own?.deviations ?? []).filter((d) => d.category !== 'COMMERCIAL').map((d) => ({ ...d })));
+    this.commercialDeviations.set((own?.deviations ?? []).filter((d) => d.category === 'COMMERCIAL').map((d) => ({ ...d })));
+    this.qualification.set((own?.qualificationDocuments ?? []).map((d) => ({ ...d })));
+    this.quotedCurrency.set(own?.quotedCurrency ?? '');
   }
 
   // ── Read-only package helpers ────────────────────────────────────
 
-  protected text(key: RfqTextFieldDef['key']): string {
-    return this.rfq()?.[key] ?? '';
-  }
-
+  protected text(key: RfqTextFieldDef['key']): string { return this.rfq()?.[key] ?? ''; }
   protected docsOf(...sections: RfqDocument['section'][]): RfqDocument[] {
-    return this.documents().filter((d) => sections.includes(d.section));
+    return (this.rfq()?.documents ?? []).filter((d) => sections.includes(d.section));
   }
-
-  protected ndaLabel(): string {
+  protected bidType(): string {
     const v = this.rfq()?.ndaScope;
-    return v ? RFQ_NDA_LABELS[v] : 'Not required';
+    return v ? RFQ_NDA_LABELS[v] : '—';
   }
 
   // ── Vendor edits ─────────────────────────────────────────────────
@@ -230,11 +267,22 @@ export class RfqVendorResponseComponent implements OnInit {
     this.prices.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
-  /** One exchange rate for every line (typed once at the top). */
+  /** Bid or Not to Bid; Not to Bid clears the price (it needs none). */
+  protected setBid(id: string, bidStatus: RfqBidStatus): void {
+    this.setPrice(id, bidStatus === 'NOT_TO_BID'
+      ? { bidStatus, unitPrice: null, exchangeRate: null, deliveryDuration: null }
+      : { bidStatus });
+  }
+
+  protected setAllBid(bidStatus: RfqBidStatus): void {
+    for (const r of this.prices()) this.setBid(r.id, bidStatus);
+  }
+
+  /** One exchange rate for every line bid for (typed once at the top). */
   protected applyRateToAll(value: string): void {
     const rate = num(value);
     if (rate == null) return;
-    this.prices.update((rows) => rows.map((r) => ({ ...r, exchangeRate: rate })));
+    this.prices.update((rows) => rows.map((r) => (r.bidStatus === 'NOT_TO_BID' ? r : { ...r, exchangeRate: rate })));
   }
 
   protected addCharge(): void { this.otherCharges.update((l) => [...l, { title: '', amount: null }]); }
@@ -247,23 +295,8 @@ export class RfqVendorResponseComponent implements OnInit {
     this.checklist.update((l) => l.map((c) => (c.key === key ? { ...c, ...patch } : c)));
   }
 
-  protected setCompliance(index: number, patch: Partial<RfqCompliance>): void {
+  protected setCompliance(index: number, patch: Partial<ComplianceRow>): void {
     this.compliances.update((l) => l.map((c, i) => (i === index ? { ...c, ...patch } : c)));
-  }
-
-  /** "This document is OK for this RFQ" — links the Vendor Master document as it is. */
-  protected confirmMaster(row: MasterRow, checked: boolean): void {
-    if (checked) {
-      if (row.linked) return;
-      const m = row.master;
-      this.documents.update((list) => [...list, {
-        section: 'VENDOR_QUALIFICATION', documentName: humanize(m.documentType), documentUrl: m.documentUrl,
-        fileName: m.fileName, mimeType: m.mimeType, fileSizeBytes: m.fileSizeBytes, sourceRequisitionId: null,
-        sourceDocumentId: null, sourceMrNumber: null, vendorDocumentId: m.id,
-      }]);
-    } else {
-      this.documents.update((list) => list.filter((d) => d !== row.linked));
-    }
   }
 
   /** Upload a newer version of a Vendor Master document for this RFQ. */
@@ -280,7 +313,7 @@ export class RfqVendorResponseComponent implements OnInit {
         fileName: file.name, mimeType: file.type || null, fileSizeBytes: file.size, sourceRequisitionId: null,
         sourceDocumentId: null, sourceMrNumber: null, vendorDocumentId: row.master.id,
       };
-      this.documents.update((list) => [...list.filter((d) => d !== row.linked), doc]);
+      this.qualification.update((list) => [...list.filter((d) => d.vendorDocumentId !== row.master.id), doc]);
       this.snack.open(`${humanize(row.master.documentType)} updated with ${file.name}`, 'OK', { duration: 3000 });
     } catch (err) {
       this.snack.open(this.messageOf(err, `${file.name}: upload failed`), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
@@ -289,29 +322,40 @@ export class RfqVendorResponseComponent implements OnInit {
     }
   }
 
+  /** Back to the Vendor Master version of a document. */
+  protected revertMaster(row: MasterRow): void {
+    this.qualification.update((list) => list.filter((d) => d.vendorDocumentId !== row.master.id));
+  }
+
   // ── Validation & saving ──────────────────────────────────────────
 
   private issues(submit: boolean): string[] {
     const out: string[] = [];
-    if (submit && !this.quotedCurrency().trim()) out.push('Price Schedule: enter the quoted currency.');
     if (submit) {
-      const unpriced = this.prices().filter((r) => r.unitPrice == null).length;
-      if (unpriced) out.push(`Price Schedule: enter the unit price of ${unpriced} item${unpriced === 1 ? '' : 's'}.`);
-      const pending = this.masterRows().filter((m) => m.state === 'pending').length;
-      if (pending) out.push(`Vendor Qualification: confirm or update ${pending} document${pending === 1 ? '' : 's'}.`);
+      const undecided = this.prices().filter((r) => !r.bidStatus).length;
+      if (undecided) out.push(`Price Schedule: choose Bid or Not to Bid for ${undecided} line${undecided === 1 ? '' : 's'}.`);
+      const bids = this.prices().filter((r) => r.bidStatus === 'BID');
+      if (!bids.length && !undecided) out.push('Price Schedule: bid for at least one line — or decline the RFQ.');
+      const unpriced = bids.filter((r) => r.unitPrice == null).length;
+      if (unpriced) out.push(`Price Schedule: enter the unit price of ${unpriced} line${unpriced === 1 ? '' : 's'} you bid for.`);
+      if (bids.length && !this.quotedCurrency().trim()) out.push('Price Schedule: enter the quoted currency.');
     }
     this.otherCharges().forEach((c, i) => {
       if (!c.title.trim() || c.amount == null) out.push(`Other charge ${i + 1}: enter the title and the amount.`);
     });
     for (const c of this.checklist()) {
-      if (c.provided === false && !c.reason?.trim()) out.push(`Checklist — ${c.label}: give the reason it is not provided.`);
+      if (c.provided === false && !c.reason?.trim()) out.push(`Checklist — ${c.label}: give the reason it is not included.`);
       else if (submit && c.provided == null) out.push(`Checklist — ${c.label}: answer Yes or No.`);
     }
     this.compliances().forEach((c, i) => {
       if (c.compliant === false && !c.remarks?.trim()) out.push(`Compliance item ${i + 1}: say why it is not compliant in the remarks.`);
       else if (submit && c.compliant == null) out.push(`Compliance item ${i + 1}: answer Compliant Yes or No.`);
     });
-    return [...out, ...deviationIssues(this.deviations())];
+    return [
+      ...out,
+      ...deviationIssues(this.technicalDeviations()).map((m) => m.replace('Deviation item', 'Technical deviation')),
+      ...deviationIssues(this.commercialDeviations(), 'Terms and Conditions').map((m) => m.replace('Deviation item', 'Commercial deviation')),
+    ];
   }
 
   protected answerMissing(value: boolean | null): boolean {
@@ -330,33 +374,40 @@ export class RfqVendorResponseComponent implements OnInit {
       return;
     }
     if (submit) {
+      const p = this.progress();
       const data: ConfirmDialogData = {
-        title: rfq.status === 'QUOTED' ? 'Submit the updated response?' : 'Submit your response?',
-        message: `Your response to RFQ ${rfq.rfqNumber} is sent to the buyer, who is emailed. You can still update it until the buyer completes or approves the RFQ.`,
+        title: this.myStatus() === 'RESPONDED' ? 'Submit the updated response?' : 'Submit your response?',
+        message: `You bid for ${p.bid} of ${p.items} line${p.items === 1 ? '' : 's'}${p.notToBid ? ` (${p.notToBid} not to bid)` : ''}. ` +
+          `Your response to RFQ ${rfq.rfqNumber} Rev ${rfq.revisionNo} is sent to the buyer, who is emailed. ` +
+          'You can still update it until the buyer closes the RFQ or issues a new revision.',
         confirmText: 'Submit Response',
         icon: 'send',
       };
-      const ok = await lastValueFrom(this.dialog.open(ConfirmDialogComponent, { data, width: '460px' }).afterClosed());
-      if (!ok) return;
+      if (!(await lastValueFrom(this.dialog.open(ConfirmDialogComponent, { data, width: '480px' }).afterClosed()))) return;
     }
+    const deviation = (category: 'TECHNICAL' | 'COMMERCIAL', d: RfqDeviation) => ({
+      category, clauseNo: d.clauseNo.trim(), rfqRequirement: d.rfqRequirement.trim(), vendorDeviation: d.vendorDeviation,
+      justification: d.justification?.trim() || null,
+    });
     const request: RfqVendorResponseRequest = {
       quotedCurrency: this.quotedCurrency().trim().toUpperCase() || null,
       items: this.prices().map((r) => ({
-        id: r.id, unitPrice: r.unitPrice, exchangeRate: r.exchangeRate,
+        id: r.id, bidStatus: r.bidStatus,
+        unitPrice: r.bidStatus === 'NOT_TO_BID' ? null : r.unitPrice,
+        exchangeRate: r.bidStatus === 'NOT_TO_BID' ? null : r.exchangeRate,
         deliveryDuration: r.deliveryDuration?.trim() || null, remarks: r.remarks?.trim() || null,
       })),
-      otherCharges: this.otherCharges().map((c) => ({ title: c.title.trim(), amount: c.amount ?? 0 })),
+      otherCharges: this.otherCharges().map((c) => ({ title: c.title.trim(), description: c.description?.trim() || null, amount: c.amount ?? 0 })),
       checklist: this.checklist().map((c) => ({ key: c.key, provided: c.provided, reason: c.reason?.trim() || null })),
-      compliances: this.compliances().filter((c) => c.id).map((c) => ({
-        id: c.id!, vendorResponse: c.vendorResponse?.trim() || null, compliant: c.compliant, remarks: c.remarks?.trim() || null,
+      compliances: this.compliances().map((c) => ({
+        id: c.id, vendorResponse: c.vendorResponse?.trim() || null, compliant: c.compliant, remarks: c.remarks?.trim() || null,
       })),
-      deviations: this.deviations().map((d) => ({
-        clauseNo: d.clauseNo.trim(), rfqRequirement: d.rfqRequirement.trim(), vendorDeviation: d.vendorDeviation,
-        justification: d.justification?.trim() || null,
-      })),
-      // Only the vendor's own documents: the buyer's stay as they are.
-      qualificationDocuments: this.documents()
-        .filter((d) => d.section === 'VENDOR_QUALIFICATION' && !this.othersDocument(d))
+      deviations: [
+        ...this.technicalDeviations().map((d) => deviation('TECHNICAL', d)),
+        ...this.commercialDeviations().map((d) => deviation('COMMERCIAL', d)),
+      ],
+      // Updated Vendor Master documents and extra uploads; the Vendor Master ones are always added by the API.
+      qualificationDocuments: this.qualification().filter((d) => !d.vendorDocumentId || this.masterRows().some((m) => m.linked === d && m.state === 'updated'))
         .map((d) => ({
           section: d.section, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
           mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, vendorDocumentId: d.vendorDocumentId,
@@ -378,24 +429,6 @@ export class RfqVendorResponseComponent implements OnInit {
 
   // ── Navigation & helpers ─────────────────────────────────────────
 
-  protected readonly downloading = signal<string | null>(null);
-
-  protected canDownload(status: RfqStatus | null | undefined): boolean { return canDownloadRfqPdf(status); }
-
-  /** Downloads the RFQ as a PDF. */
-  protected async downloadPdf(rfq: { id: string; rfqNumber: string; revisionNo: number }, event?: Event): Promise<void> {
-    event?.stopPropagation();
-    if (this.downloading()) return;
-    this.downloading.set(rfq.id);
-    try {
-      await this.service.downloadPdf(rfq);
-    } catch (err) {
-      this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
-    } finally {
-      this.downloading.set(null);
-    }
-  }
-
   protected next(): void { this.tabIndex.update((i) => Math.min(i + 1, this.tabCount - 1)); }
   protected previous(): void { this.tabIndex.update((i) => Math.max(i - 1, 0)); }
   protected backToList(): void { void this.router.navigate(['/vendor-rfqs']); }
@@ -404,9 +437,25 @@ export class RfqVendorResponseComponent implements OnInit {
     if (r) void this.router.navigate(['/vendor-rfqs', r.id, 'acknowledge']);
   }
 
+  protected canDownload(status: RfqStatus | null | undefined): boolean { return canDownloadRfqPdf(status); }
+
+  protected async downloadPdf(): Promise<void> {
+    const rfq = this.rfq();
+    if (!rfq || this.downloading()) return;
+    this.downloading.set(true);
+    try {
+      await this.service.downloadPdf(rfq);
+    } catch (err) {
+      this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
+    } finally {
+      this.downloading.set(false);
+    }
+  }
+
   protected statusText(s: RfqStatus): string { return rfqStatusLabel(s); }
   protected statusHint(s: RfqStatus): string { return RFQ_STATUS_HINTS[s]; }
   protected statusClass(s: RfqStatus): string { return `status-chip rfq-status rfq-status--${s.toLowerCase()}`; }
+  protected myStatusText(s: RfqVendorStatus | null): string { return s ? RFQ_VENDOR_STATUS_LABELS[s] : '—'; }
 
   private messageOf(err: unknown, fallback: string): string {
     const m = (err as HttpErrorResponse)?.error?.message;

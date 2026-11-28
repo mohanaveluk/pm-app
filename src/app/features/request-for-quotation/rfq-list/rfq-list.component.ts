@@ -29,12 +29,13 @@ import {
 } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
 
-const COLUMNS = ['rfqNumber', 'subject', 'project', 'vendor', 'requisitions', 'bidClosingDate', 'items', 'status', 'createdAt', 'actions'];
+// One row per RFQ (its latest revision). No vendor or requisition column: an RFQ has several of each.
+const COLUMNS = ['rfqNumber', 'revisionNo', 'subject', 'project', 'bidClosingDate', 'vendors', 'items', 'status', 'createdAt', 'actions'];
 
 export type RfqViewMode = 'list' | RfqGroupBy;
 const VIEW_KEY = 'pm.rfq-list.view';
 
-/** A vendor / project heading row of the grouped table. */
+/** A project heading row of the grouped table. */
 export interface RfqGroupRow {
   group: true;
   key: string | null;
@@ -50,13 +51,16 @@ const isGroup = (row: RfqTableRow): row is RfqGroupRow => (row as RfqGroupRow).g
 function loadView(): RfqViewMode {
   try {
     const v = localStorage.getItem(VIEW_KEY);
-    return v === 'vendor' || v === 'project' ? v : 'list';
+    return v === 'project' ? v : 'list';
   } catch {
     return 'list';
   }
 }
 
-/** Requests for Quotation: the buyer's RFQs, or — for a vendor — the RFQs issued to it. */
+/**
+ * Requests for Quotation: one row per RFQ, showing its latest revision. The
+ * RFQ number opens its Revision History.
+ */
 @Component({
   selector: 'app-rfq-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,13 +87,13 @@ export class RfqListComponent {
   /** The grouped-by column is in the heading, so the rows leave it out. */
   protected readonly columns = computed(() => {
     const mode = this.viewMode();
-    return COLUMNS.filter((c) => !(mode === 'vendor' && c === 'vendor') && !(mode === 'project' && c === 'project'));
+    return COLUMNS.filter((c) => !(mode === 'project' && c === 'project'));
   });
   protected readonly groups = signal<RfqGroupSummary[]>([]);
   protected readonly isGroupRow = (_: number, row: RfqTableRow): boolean => isGroup(row);
   protected readonly trackRow = (_: number, row: RfqTableRow): string => (isGroup(row) ? 'group:' + (row.key ?? 'none') : row.id);
 
-  /** The page's rows with a heading before each vendor / project (grouped views). */
+  /** The page's rows with a heading before each project (grouped view). */
   protected readonly tableRows = computed<RfqTableRow[]>(() => {
     const mode = this.viewMode();
     const rows = this.rows();
@@ -98,14 +102,14 @@ export class RfqListComponent {
     const out: RfqTableRow[] = [];
     let current: string | null | undefined;
     for (const r of rows) {
-      const key = mode === 'vendor' ? r.vendorId : r.projectId;
+      const key = r.projectId;
       if (key !== current || !out.length) {
         current = key;
         const t = totals.get(key ?? null);
         out.push({
           group: true, key: key ?? null,
-          code: mode === 'vendor' ? r.vendorCode : r.projectCode,
-          name: mode === 'vendor' ? (r.vendorName ?? 'No vendor chosen yet') : (r.projectName ?? '—'),
+          code: r.projectCode,
+          name: r.projectName ?? '—',
           total: t?.total ?? 0, open: t?.open ?? 0,
         });
       }
@@ -221,6 +225,12 @@ export class RfqListComponent {
     void this.router.navigate(['/rfqs', row.id]);
   }
 
+  /** The RFQ number opens the Revision History. */
+  protected history(row: RfqListItem, event: Event): void {
+    event.stopPropagation();
+    void this.router.navigate(['/rfqs', row.id, 'history']);
+  }
+
   protected edit(row: RfqListItem, event: Event): void {
     event.stopPropagation();
     void this.router.navigate(['/rfqs', row.id, 'edit']);
@@ -267,12 +277,8 @@ protected readonly downloading = signal<string | null>(null);
   protected statusHint(s: RfqStatus): string { return RFQ_STATUS_HINTS[s]; }
   protected statusClass(s: RfqStatus): string { return `status-chip rfq-status rfq-status--${s.toLowerCase()}`; }
 
-  protected requisitionText(row: RfqListItem): string {
-    return row.requisitions.map((r) => (r.shortDescription ? `${r.mrNumber} — ${r.shortDescription}` : r.mrNumber)).join('\n');
-  }
-
   protected closingSoon(row: RfqListItem): boolean {
-    if (!row.bidClosingDate || !['ISSUED', 'ACKNOWLEDGED'].includes(row.status)) return false;
+    if (!row.bidClosingDate || row.status !== 'ISSUED') return false;
     const days = (new Date(row.bidClosingDate).getTime() - Date.now()) / 86_400_000;
     return days <= 3;
   }

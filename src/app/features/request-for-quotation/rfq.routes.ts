@@ -26,6 +26,12 @@ export const RFQ_ROUTES: Routes = [
     data: { breadcrumb: 'Edit', mode: 'edit', permission: PERMISSIONS.RFQ_MANAGE },
   },
   {
+    // Revision History: every revision of the RFQ that :id belongs to.
+    path: ':id/history',
+    loadComponent: () => import('./rfq-revision-history/rfq-revision-history.component').then((m) => m.RfqRevisionHistoryComponent),
+    data: { breadcrumb: 'Revision History' },
+  },
+  {
     path: ':id',
     loadComponent: () => import('./rfq-workspace/rfq-workspace.component').then((m) => m.RfqWorkspaceComponent),
     data: { breadcrumb: 'Details', mode: 'view' },

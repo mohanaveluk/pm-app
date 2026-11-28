@@ -8,17 +8,17 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { RfqDeviation } from '../../models/rfq.model';
 
 /** What is wrong with one deviation row, by field (empty when valid). */
-export function deviationErrors(d: RfqDeviation): Partial<Record<'clauseNo' | 'rfqRequirement' | 'justification', string>> {
+export function deviationErrors(d: RfqDeviation, requirementLabel = 'RFQ Requirement'): Partial<Record<'clauseNo' | 'rfqRequirement' | 'justification', string>> {
   const errors: Partial<Record<'clauseNo' | 'rfqRequirement' | 'justification', string>> = {};
   if (!d.clauseNo?.trim()) errors.clauseNo = 'Enter the clause no.';
-  if (!d.rfqRequirement?.trim()) errors.rfqRequirement = 'Enter the RFQ requirement';
+  if (!d.rfqRequirement?.trim()) errors.rfqRequirement = `Enter the ${requirementLabel === 'RFQ Requirement' ? 'RFQ requirement' : requirementLabel.toLowerCase()}`;
   if (!d.vendorDeviation && !d.justification?.trim()) errors.justification = 'Required when Vendor Deviation is not ticked';
   return errors;
 }
 
-export function deviationIssues(rows: RfqDeviation[]): string[] {
+export function deviationIssues(rows: RfqDeviation[], requirementLabel = 'RFQ Requirement'): string[] {
   return rows.flatMap((d, i) => {
-    const first = Object.values(deviationErrors(d))[0];
+    const first = Object.values(deviationErrors(d, requirementLabel))[0];
     return first ? [`Deviation item ${i + 1}: ${first.charAt(0).toLowerCase()}${first.slice(1)}.`] : [];
   });
 }
@@ -45,18 +45,21 @@ export class RfqDeviationTableComponent {
   readonly editable = input(false);
   /** The vendor tried to save: every row's errors show. */
   readonly attempted = input(false);
+  /** Header of the requirement column — "Terms and Conditions" for commercial deviations. */
+  readonly requirementLabel = input('RFQ Requirement');
 
   private readonly touched = signal<ReadonlySet<number>>(new Set());
 
   protected readonly errors = computed(() => {
     const all = this.attempted();
     const touched = this.touched();
-    return this.rows().map((d, i) => (all || touched.has(i) ? deviationErrors(d) : {}));
+    const label = this.requirementLabel();
+    return this.rows().map((d, i) => (all || touched.has(i) ? deviationErrors(d, label) : {}));
   });
 
   protected readonly canAdd = computed(() => {
     const rows = this.rows();
-    return !rows.length || !Object.keys(deviationErrors(rows[rows.length - 1])).length;
+    return !rows.length || !Object.keys(deviationErrors(rows[rows.length - 1], this.requirementLabel())).length;
   });
 
   protected readonly invalidCount = computed(() => this.rows().filter((d) => Object.keys(deviationErrors(d)).length).length);

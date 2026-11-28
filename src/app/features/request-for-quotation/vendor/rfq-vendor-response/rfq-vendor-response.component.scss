@@ -75,3 +75,23 @@
 
   mat-icon { font-size: 16px; width: 16px; height: 16px; }
 }
+
+// Bid / Not to Bid
+.vr-bidcol { width: 170px; text-align: center; }
+.vr-bid { height: 32px; font-size: 0.78rem; }
+.vr-bid ::ng-deep .mat-button-toggle-label-content { line-height: 30px !important; padding: 0 8px !important; }
+.vr-bid--error { outline: 1px solid var(--error); border-radius: 4px; }
+.vr-allbid { display: inline-flex; align-items: center; gap: 2px; font-size: 0.84rem; color: #4a5f78; }
+.vr-bidnote { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 10px; mat-icon { font-size: 16px; width: 16px; height: 16px; flex: 0 0 auto; } }
+
+// The buyer's additional qualification requirements.
+.vr-required {
+  margin: 16px 0 8px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--primary, #1976d2);
+  border-radius: 6px;
+  background: #f4f8fd;
+
+  .rw-subtitle { margin-top: 0; }
+  p { margin: 4px 0; }
+}

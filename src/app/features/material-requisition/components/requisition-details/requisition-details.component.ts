@@ -29,7 +29,8 @@ export class RequisitionDetailsComponent {
 
   protected readonly typeLabels: Record<string, string> = DOCUMENT_TYPE_LABELS;
   protected readonly sourceLabels: Record<string, string> = SOURCE_LABELS;
-  protected readonly lineColumns = ['no', 'code', 'description', 'uom', 'quantity', 'stock', 'source'];
+  /** #, Material Code, Description, UOM, Requested Qty, Stock on Hand, In Progress, Balance, Source. */
+  protected readonly lineColumns = ['no', 'code', 'description', 'uom', 'quantity', 'stock', 'inProgress', 'balance', 'source'];
 
   protected statusText(status: string): string {
     return requisitionStatusLabel(status);

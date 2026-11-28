@@ -1,0 +1,74 @@
+.vp { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+
+.vp-head { display: flex; align-items: center; gap: 10px; }
+
+.vp-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  border-radius: 14px;
+  background: #e3f0fd;
+  color: var(--primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+  &--none { background: #f1f4f9; color: #6f87a3; }
+}
+
+.vp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.vp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 10px;
+  border-radius: 14px;
+  background: #e8f1fc;
+  color: #1c4b7a;
+  font-size: 0.82rem;
+
+  &__code { font-family: 'Roboto Mono', monospace; font-size: 0.74rem; font-weight: 700; color: var(--primary); }
+  &__warn { font-size: 16px; width: 16px; height: 16px; color: var(--error); }
+
+  &__x {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+
+    mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  }
+
+  &--warn { background: #fdecea; color: #8a1c1c; }
+}
+
+.vp-error { display: flex; align-items: center; gap: 4px; mat-icon { font-size: 16px; width: 16px; height: 16px; } }
+
+.vp-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.vp-search { width: min(420px, 100%); }
+
+.vp-table { min-width: 680px; }
+.vp-check { width: 48px; text-align: center; }
+td.vp-check { padding-top: 4px !important; }
+.vp-row { cursor: pointer; }
+.vp-row:hover td { background: #f5f9ff; }
+.vp-row--on td { background: #eef5fe; }
+.vp-address { color: #4a5f78; font-size: 0.84rem; }
+.rw-mono { font-family: 'Roboto Mono', monospace; font-size: 0.8rem; }
+
+.vp-noemail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--error);
+  font-size: 0.8rem;
+
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+}
+
+:host ::ng-deep .mat-mdc-form-field .mat-mdc-text-field-wrapper { background-color: #fff; }

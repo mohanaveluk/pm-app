@@ -90,6 +90,14 @@ export interface RequisitionItem {
   requestedQty: number;
   /** Not tracked yet — always 0. */
   stockOnHand: number;
+  /** Reserved by issued RFQs (drafts reserve nothing). Absent on older API responses. */
+  inProgressQty?: number;
+  /** On purchase orders (no PO module yet — 0). */
+  orderedQty?: number;
+  /** In draft RFQs — informational. */
+  draftRfqQty?: number;
+  /** Requested − Stock on Hand − In Progress − Ordered (never below 0). */
+  balanceQty?: number;
   source: RequisitionLineSource;
   sourceReference: string | null;
 }

@@ -265,6 +265,26 @@ table.pl-grid-table {
   tbody tr:last-child td:last-child { border-bottom-right-radius: $table-grid-radius; }
 }
 
+// Inline search box rendered as the first option of the long dropdowns.
+// Authored inside this component's template, so the emulated-encapsulation
+// attribute travels with it into the CDK overlay.
+.select-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font: inherit;
+  font-size: 0.86rem;
+  background: var(--card);
+  color: inherit;
+
+  &:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+}
+
 @keyframes upm-drawer-in {
   from { transform: translateX(40px); opacity: 0; }
   to { transform: none; opacity: 1; }

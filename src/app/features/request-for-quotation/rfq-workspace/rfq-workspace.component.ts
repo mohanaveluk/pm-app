@@ -1,8 +1,7 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewContainerRef, computed, inject, signal,
 } from '@angular/core';
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { lastValueFrom } from 'rxjs';
@@ -31,12 +30,18 @@ import { ClientService } from '../../client/services/client.service';
 import { ClientOption } from '../../client/models/client.model';
 import { RfqService } from '../services/rfq.service';
 import { RfqDocumentsComponent, RfqPickableDocument } from '../components/rfq-documents/rfq-documents.component';
-import { RfqDeviationTableComponent, deviationIssues } from '../components/rfq-deviation-table/rfq-deviation-table.component';
+import { RfqDeviationTableComponent } from '../components/rfq-deviation-table/rfq-deviation-table.component';
+import { RfqVendorPickerComponent } from '../components/rfq-vendor-picker/rfq-vendor-picker.component';
+import { RfqShareDrawerComponent, RfqShareDrawerData } from '../components/rfq-share-drawer/rfq-share-drawer.component';
+import { RfqMaterialPickerComponent, RfqMaterialPickerData } from '../components/rfq-material-picker/rfq-material-picker.component';
 import {
-  COMMERCIAL_FIELDS, OTHER_CHARGE_SUGGESTIONS, RFQ_DEFAULT_CHECKLIST, fromIsoDay, toIsoDay, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, Rfq, RfqChecklistItem, RfqCompliance,
-  RfqDeviation, RfqDocument, RfqDocumentSection, RfqNdaScope, RfqOtherCharge, RfqPermissions, RfqRequisitionOption,
-  RfqSaveRequest, RfqSourceDeviation, RfqSourceDocument, RfqSourceItem, RfqStatus, RfqTextField, RfqTextFields,
-  RfqVendorDocument, RfqVendorOption, RfqVendorResponseRequest, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel, today,
+  COMMERCIAL_FIELDS, RFQ_ADDITIONAL_QUALIFICATION_HINT, RFQ_DEFAULT_CHECKLIST, RFQ_EMAIL_STATUS_LABELS, RFQ_NDA_LABELS,
+  RFQ_NO_BALANCE_MESSAGE, RFQ_NUMBER_PATTERN, RFQ_STATUS_HINTS,
+  RfqItemSource, RfqMaterialOption,
+  RFQ_VENDOR_STATUS_LABELS, Rfq, RfqChecklistItem, RfqCompliance, RfqDeviation, RfqDocument, RfqDocumentSection,
+  RfqEmailStatus, RfqNdaScope, RfqPermissions, RfqRequisitionOption, RfqSaveRequest, RfqShareResult, RfqSourceDeviation,
+  RfqSourceDocument, RfqSourceItem, RfqStatus, RfqTextField, RfqTextFields, RfqVendorOption, RfqVendorResponse,
+  RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, fromIsoDay, rfqStatusLabel, toIsoDay, today,
 } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
 
@@ -45,56 +50,70 @@ type Mode = 'create' | 'edit' | 'view';
 /** The buyer's header (RFQ Letter tab) plus every free-text field. */
 interface HeaderState extends RfqTextFields {
   rfqNumber: string;
-  revisionNo: number;
   projectId: string | null;
   clientId: string | null;
   bidClosingDate: string | null;
   sealedBid: boolean;
   ndaScope: RfqNdaScope | null;
-  vendorId: string | null;
 }
 
-/** One price-schedule line. Quantities come from the requisition; prices from the vendor. */
+/**
+ * One price-schedule line: a requisition line (quantities from the requisition)
+ * or a material picked from the Material Master (no requisition, no balance).
+ */
 interface ScheduleRow {
-  /** The requisition line it quotes. */
+  /** requisitionItemId, or "M:" + materialId for a Material Master line. */
   key: string;
   id: string | null;
-  requisitionId: string;
-  mrNumber: string;
-  lineNumber: number;
+  source: RfqItemSource;
+  requisitionItemId: string | null;
+  materialId: string | null;
+  requisitionId: string | null;
+  mrNumber: string | null;
+  lineNumber: number | null;
   itemCode: string;
   description: string;
   uom: string | null;
-  mrQuantity: number;
-  /** In other RFQs / still open (known while the buyer edits). */
+  mrQuantity: number | null;
+  /** Stock / in progress (other issued RFQs) / ordered / balance — known while the buyer edits. */
+  stockOnHand: number | null;
   quotedElsewhere: number | null;
+  ordered: number | null;
+  draftQty: number | null;
   balance: number | null;
   rfqQuantity: number | null;
-  unitPrice: number | null;
-  exchangeRate: number | null;
-  deliveryDuration: string | null;
-  remarks: string | null;
 }
+
+const masterKey = (materialId: string): string => `M:${materialId}`;
+
+/** Tab order (indexes used to jump between tabs). */
+export const RFQ_TABS = {
+  letter: 0, instructions: 1, scope: 2, technical: 3, drawings: 4, commercial: 5, schedule: 6, vendors: 7,
+  qualification: 8, checklist: 9, compliance: 10, deviation: 11, review: 12,
+} as const;
 
 const BUYER_SECTIONS: RfqDocumentSection[] = [
   'TERMS_AND_CONDITIONS', 'NON_DISCLOSURE_AGREEMENT', 'INSTRUCTIONS_TO_BIDDERS', 'SCOPE_ASSOCIATED',
-  'TECHNICAL_SPECIFICATION', 'DRAWING_DATASHEET', 'VENDOR_QUALIFICATION',
+  'TECHNICAL_SPECIFICATION', 'DRAWING_DATASHEET',
 ];
 
 const TEXT_KEYS: RfqTextField[] = [
-  'subject', 'content', 'instructionsToBidders',
+  'subject', 'content', 'instructionsToBidders', 'scopeQuantityNotes', 'additionalQualificationRequirements',
   ...SCOPE_FIELDS.map((f) => f.key), ...TECHNICAL_FIELDS.map((f) => f.key), ...COMMERCIAL_FIELDS.map((f) => f.key),
 ];
 
 const emptyHeader = (): HeaderState => ({
-  rfqNumber: '', revisionNo: 0, projectId: null, clientId: null, bidClosingDate: null, sealedBid: false,
-  ndaScope: null, vendorId: null,
+  rfqNumber: '', projectId: null, clientId: null, bidClosingDate: null, sealedBid: false, ndaScope: null,
   ...(Object.fromEntries(TEXT_KEYS.map((k) => [k, null])) as unknown as RfqTextFields),
 });
 
 const BUYER_PERMISSIONS: RfqPermissions = {
-  viewer: 'BUYER', canEditBuyer: true, canEditCompliance: true, canEditVendor: false, canIssue: true,
-  allowedStatuses: [], canDelete: false,
+  viewer: 'BUYER', canEditBuyer: true, canEditCompliance: true, canEditVendor: false, canAcknowledge: false, canIssue: true,
+  canCreateRevision: false, canShare: false, canResendEmail: false, allowedStatuses: [], canDelete: false, rfqVendorId: null,
+};
+
+const READER_PERMISSIONS: RfqPermissions = {
+  ...BUYER_PERMISSIONS, viewer: 'READER', canEditBuyer: false, canEditCompliance: false, canIssue: false,
 };
 
 const num = (v: string): number | null => {
@@ -103,26 +122,24 @@ const num = (v: string): number | null => {
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 };
-const round = (v: number, places = 4) => Math.round(v * 10 ** places) / 10 ** places;
 
 /**
- * The Request for Quotation workspace — create, edit and view share it.
+ * The buyer's Request for Quotation workspace — create, edit and view share it.
  *
- * The buyer writes the package (RFQ Letter … Price Schedule, Compliance
- * requirements) while it is a draft; once issued only the compliance
- * requirements can still change. The vendor answers on the same screen:
- * prices, other charges, qualification documents, checklist, compliance
- * answers and deviations. What can be edited comes from the server's
- * `permissions` for the signed-in user.
+ * A revision is written while it is a draft (only the latest revision can be
+ * edited) and issued to one or more vendors, each emailed separately. Each
+ * vendor answers with its own response; the response tabs show one vendor at a
+ * time (chosen at the top of the tab). New Version copies the issued revision
+ * into the next one. Vendors answer on their own screen (/vendor-rfqs).
  */
 @Component({
   selector: 'app-rfq-workspace',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, MatButtonModule, MatCheckboxModule, MatChipsModule, MatDatepickerModule,
+    DatePipe, DecimalPipe, NgTemplateOutlet, MatButtonModule, MatCheckboxModule, MatChipsModule, MatDatepickerModule,
     MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatProgressSpinnerModule, MatRadioModule,
     MatSelectModule, MatSlideToggleModule, MatTabsModule, MatTooltipModule,
-    RfqDocumentsComponent, RfqDeviationTableComponent, RequisitionHistoryComponent,
+    RfqDocumentsComponent, RfqDeviationTableComponent, RfqVendorPickerComponent, RequisitionHistoryComponent,
   ],
   providers: [provideNativeDateAdapter()],
   templateUrl: './rfq-workspace.component.html',
@@ -137,73 +154,99 @@ export class RfqWorkspaceComponent implements OnInit {
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly viewContainerRef = inject(ViewContainerRef);
 
+  protected readonly tabs = RFQ_TABS;
+  protected readonly tabCount = 13;
   protected readonly scopeFields = SCOPE_FIELDS;
   protected readonly technicalFields = TECHNICAL_FIELDS;
   protected readonly commercialFields = COMMERCIAL_FIELDS;
-  protected readonly chargeSuggestions = OTHER_CHARGE_SUGGESTIONS;
   protected readonly ndaOptions = Object.entries(RFQ_NDA_LABELS).map(([value, label]) => ({ value: value as RfqNdaScope, label }));
   protected readonly minDate = today();
   protected readonly minDay = fromIsoDay(today());
-  /** The issue date shown until the RFQ is issued (it is fixed then). */
+  /** The issue date shown until the revision is issued (it is fixed then). */
   protected readonly now = signal(new Date());
 
   protected readonly mode = signal<Mode>('view');
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly saving = signal(false);
+  protected readonly downloading = signal(false);
+  protected readonly resending = signal<string | null>(null);
   protected readonly tabIndex = signal(0);
 
   protected readonly rfq = signal<Rfq | null>(null);
   protected readonly header = signal<HeaderState>(emptyHeader());
   protected readonly requisitionIds = signal<string[]>([]);
+  protected readonly vendorIds = signal<string[]>([]);
   protected readonly schedule = signal<ScheduleRow[]>([]);
   protected readonly compliances = signal<RfqCompliance[]>([]);
-  protected readonly deviations = signal<RfqDeviation[]>([]);
   protected readonly documents = signal<RfqDocument[]>([]);
-  protected readonly otherCharges = signal<RfqOtherCharge[]>([]);
-  protected readonly checklist = signal<RfqChecklistItem[]>([]);
-  protected readonly quotedCurrency = signal<string>('');
+  protected readonly contact = signal<{ name: string | null; email: string | null; phone: string | null }>({ name: null, email: null, phone: null });
 
   // Editor sources
   protected readonly projects = signal<ProjectOption[]>([]);
   protected readonly clients = signal<ClientOption[]>([]);
-  protected readonly vendors = signal<RfqVendorOption[]>([]);
+  protected readonly vendorOptions = signal<RfqVendorOption[]>([]);
+  protected readonly vendorsLoading = signal(false);
   protected readonly requisitionOptions = signal<RfqRequisitionOption[]>([]);
   protected readonly sourceDocuments = signal<RfqSourceDocument[]>([]);
   protected readonly sourceDeviations = signal<RfqSourceDeviation[]>([]);
-  protected readonly vendorDocuments = signal<RfqVendorDocument[]>([]);
   protected readonly contentLoading = signal(false);
-
   protected readonly projectSearch = signal('');
-  protected readonly vendorSearch = signal('');
   protected readonly requisitionSearch = signal('');
+  /**
+   * RFQ Letter: where the price-schedule materials come from — the one source
+   * of truth for the Letter and the Price Schedule (and stored on the RFQ).
+   */
+  protected readonly materialSource = signal<RfqItemSource>('MATERIAL_REQUISITION');
+  protected readonly qualificationHint = RFQ_ADDITIONAL_QUALIFICATION_HINT;
+  /** The generated number shown in RFQ No. on a new RFQ (sent as "use the generated number" while unchanged). */
+  private readonly suggestedRfqNumber = signal<string | null>(null);
+  /** Next (or a tab click) was tried with RFQ Letter fields missing: their errors show. */
+  protected readonly letterAttempted = signal(false);
 
-  /** The buyer tried to save / issue, or the vendor to save / submit: every error shows. */
+  /** The buyer tried to save or issue: every error shows. */
   protected readonly attempted = signal(false);
-  protected readonly submitAttempted = signal(false);
   protected readonly showVendorColumns = signal(false);
+  /** The vendor response the response tabs show. */
+  protected readonly selectedResponseId = signal<string | null>(null);
+
+  // ── RFQ Letter: mandatory fields ─────────────────────────────────
+
+  /** RFQ Number, Project, Bid Closing Date and To — Vendors, by field (empty when complete). */
+  protected readonly letterErrors = computed<Partial<Record<'rfqNumber' | 'project' | 'bidClosingDate' | 'vendors', string>>>(() => {
+    if (!this.buyerEditable()) return {};
+    const h = this.header();
+    const errors: Partial<Record<'rfqNumber' | 'project' | 'bidClosingDate' | 'vendors', string>> = {};
+    const number = h.rfqNumber.trim();
+    if (!number) errors.rfqNumber = 'Enter the RFQ number';
+    else if (!RFQ_NUMBER_PATTERN.test(number)) errors.rfqNumber = 'Start with a letter or digit; then letters, digits, spaces, - _ / . (max 50)';
+    if (!h.projectId) errors.project = 'Choose the project';
+    if (!h.bidClosingDate) errors.bidClosingDate = 'Set the bid closing date';
+    else if (h.bidClosingDate < today()) errors.bidClosingDate = 'Must be today or later';
+    if (!this.vendorIds().length) errors.vendors = 'Select at least one vendor';
+    return errors;
+  });
+  protected readonly letterValid = computed(() => !Object.keys(this.letterErrors()).length);
+  /** Show the RFQ Letter errors (after Next / a tab click / save / issue was tried). */
+  protected readonly showLetterErrors = computed(() => this.letterAttempted() || this.attempted());
+  protected readonly visibleLetterErrors = computed(() => (this.showLetterErrors() ? this.letterErrors() : {}) as ReturnType<typeof this.letterErrors>);
 
   // ── Who may do what ──────────────────────────────────────────────
 
   protected readonly permissions = computed<RfqPermissions>(() =>
-    this.mode() === 'create' ? BUYER_PERMISSIONS : this.rfq()?.permissions ?? {
-      viewer: 'READER', canEditBuyer: false, canEditCompliance: false, canEditVendor: false, canIssue: false,
-      allowedStatuses: [], canDelete: false,
-    });
-  protected readonly viewer = computed(() => this.permissions().viewer);
-  protected readonly isVendor = computed(() => this.viewer() === 'VENDOR');
+    this.mode() === 'create' ? BUYER_PERMISSIONS : this.rfq()?.permissions ?? READER_PERMISSIONS);
   protected readonly buyerEditable = computed(() => this.mode() !== 'view' && this.permissions().canEditBuyer);
   protected readonly complianceEditable = computed(() => this.mode() !== 'view' && this.permissions().canEditCompliance);
-  protected readonly vendorEditable = computed(() => this.permissions().canEditVendor);
-  protected readonly status = computed<RfqStatus>(() => this.rfq()?.status ?? 'DRAFT');
+  protected readonly isLatest = computed(() => this.rfq()?.isLatestRevision !== false);
+  protected readonly revisionNo = computed(() => this.rfq()?.revisionNo ?? 0);
+  /** The RFQ number is typed on the first revision only. */
+  protected readonly rfqNumberEditable = computed(() => this.buyerEditable() && this.revisionNo() === 0);
 
   // ── Derived ──────────────────────────────────────────────────────
 
-  protected readonly bidClosingDay = computed(() => fromIsoDay(this.header().bidClosingDate));
-
   protected readonly selectedProject = computed(() => this.projects().find((p) => p.id === this.header().projectId) ?? null);
-  protected readonly selectedVendor = computed(() => this.vendors().find((v) => v.id === this.header().vendorId) ?? null);
 
   protected readonly visibleProjects = computed(() => {
     const term = this.projectSearch().trim().toLowerCase();
@@ -211,21 +254,17 @@ export class RfqWorkspaceComponent implements OnInit {
     return term ? list.filter((p) => `${p.code} ${p.projectName} ${p.clientName ?? ''}`.toLowerCase().includes(term)) : list;
   });
 
-  protected readonly visibleVendors = computed(() => {
-    const term = this.vendorSearch().trim().toLowerCase();
-    const list = this.vendors();
-    return term
-      ? list.filter((v) => `${v.code} ${v.vendorName} ${v.email ?? ''} ${v.address ?? ''}`.toLowerCase().includes(term))
-      : list;
-  });
-
+  /** Every approved requisition (one project per RFQ: others are shown but cannot be added). */
   protected readonly visibleRequisitions = computed(() => {
     const term = this.requisitionSearch().trim().toLowerCase();
-    const list = this.requisitionOptions();
-    return term ? list.filter((r) => `${r.mrNumber} ${r.shortDescription ?? ''}`.toLowerCase().includes(term)) : list;
+    const projectId = this.header().projectId;
+    const list = this.requisitionOptions().map((o) => ({ ...o, otherProject: !!projectId && o.projectId !== projectId }));
+    const filtered = term
+      ? list.filter((r) => `${r.mrNumber} ${r.shortDescription ?? ''} ${r.projectCode ?? ''} ${r.projectName ?? ''}`.toLowerCase().includes(term))
+      : list;
+    return filtered.sort((a, b) => Number(a.otherProject) - Number(b.otherProject));
   });
 
-  /** The selected requisitions as chips (names from the options, or from the saved RFQ). */
   protected readonly selectedRequisitions = computed(() => {
     const options = new Map(this.requisitionOptions().map((o) => [o.id, o]));
     const saved = new Map((this.rfq()?.requisitions ?? []).map((r) => [r.requisitionId, r]));
@@ -234,7 +273,7 @@ export class RfqWorkspaceComponent implements OnInit {
       const s = saved.get(id);
       return {
         id, mrNumber: o?.mrNumber ?? s?.mrNumber ?? id, shortDescription: o?.shortDescription ?? s?.shortDescription ?? null,
-        itemCount: o?.itemCount ?? null,
+        itemCount: o?.itemCount ?? null, balanceQty: o?.balanceQty ?? null, requestedQty: o?.requestedQty ?? null,
       };
     });
   });
@@ -242,119 +281,95 @@ export class RfqWorkspaceComponent implements OnInit {
   /** Requisition documents, offered as "MR title | document name". */
   protected readonly pickableMrDocuments = computed<RfqPickableDocument[]>(() =>
     this.sourceDocuments().map((d) => ({
-      id: d.id,
-      label: `${d.shortDescription || d.mrNumber} | ${d.documentName}`,
-      documentName: d.documentName,
-      documentUrl: d.documentUrl,
-      fileName: d.fileName,
-      mimeType: d.mimeType,
-      fileSizeBytes: d.fileSizeBytes,
+      id: d.id, label: `${d.shortDescription || d.mrNumber} | ${d.documentName}`, documentName: d.documentName,
+      documentUrl: d.documentUrl, fileName: d.fileName, mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes,
       sourceRequisitionId: d.requisitionId,
     })));
 
-  protected readonly vendorDocumentsLoading = signal(false);
-
-  /** For the vendor, qualification documents the buyer attached are read-only. */
-  protected readonly qualificationLocked = (d: RfqDocument): boolean =>
-    this.isVendor() && !!d.uploadedBy && d.uploadedBy !== this.permissions().viewerEmail;
-
-  protected readonly scheduleRows = computed(() => this.schedule().map((r) => {
-    const qty = r.rfqQuantity ?? 0;
-    const total = r.unitPrice != null ? round(r.unitPrice * qty) : null;
-    const usd = total != null && r.exchangeRate != null ? round(total * r.exchangeRate) : null;
-    const over = r.balance != null && r.rfqQuantity != null && r.rfqQuantity > r.balance + 1e-9;
-    return { ...r, total, usd, over };
-  }));
-
+  protected readonly scheduleRows = computed(() => this.schedule().map((r) => ({
+    ...r,
+    over: r.source === 'MATERIAL_REQUISITION' && r.balance != null && r.rfqQuantity != null && r.rfqQuantity > r.balance + 1e-9,
+    missingQty: r.source === 'MATERIAL_MASTER' && !(r.rfqQuantity != null && r.rfqQuantity > 0),
+  })));
+  protected readonly masterLineCount = computed(() => this.schedule().filter((r) => r.source === 'MATERIAL_MASTER').length);
+  /** Requisition lines hidden because nothing is left to quote (and they are not on this RFQ). */
+  protected readonly hiddenClosedLines = signal(0);
   protected readonly includedLines = computed(() => this.scheduleRows().filter((r) => (r.rfqQuantity ?? 0) > 0));
 
-  protected readonly totals = computed(() => {
-    const rows = this.includedLines();
-    const items = rows.reduce((s, r) => s + (r.total ?? 0), 0);
-    const usd = rows.reduce((s, r) => s + (r.usd ?? 0), 0);
-    const charges = this.otherCharges().reduce((s, c) => s + (c.amount ?? 0), 0);
-    return { items: round(items), usd: round(usd), charges: round(charges), grand: round(items + charges) };
+  // ── Vendors & responses ──────────────────────────────────────────
+
+  /** Responses that exist (vendors the revision was sent to). */
+  protected readonly responses = computed<RfqVendorResponse[]>(() =>
+    (this.rfq()?.responses ?? []).filter((r) => r.status !== 'INVITED'));
+  protected readonly selectedResponse = computed<RfqVendorResponse | null>(() => {
+    const list = this.responses();
+    return list.find((r) => r.id === this.selectedResponseId()) ?? list.find((r) => r.status === 'RESPONDED') ?? list[0] ?? null;
   });
+  protected readonly quoteFor = computed(() => new Map((this.selectedResponse()?.quotes ?? []).map((q) => [q.rfqItemId, q])));
+  protected readonly answerFor = computed(() => new Map((this.selectedResponse()?.complianceAnswers ?? []).map((a) => [a.rfqComplianceId, a])));
 
-  /** Deviations: the RFQ's (once saved) or, for a new RFQ, a preview of what the requisitions bring. */
-  protected readonly deviationRows = computed<RfqDeviation[]>(() =>
-    this.rfq() || this.deviations().length ? this.deviations() : this.sourceDeviations().map((d) => ({
-      clauseNo: d.clauseNo, rfqRequirement: d.rfqRequirement, vendorDeviation: d.vendorDeviation, justification: d.justification,
-    })));
-
-  /** The RFQ's checklist, or — before it is saved — the checklist it will start with. */
-  protected readonly checklistView = computed<RfqChecklistItem[]>(() => this.checklist().length
-    ? this.checklist()
-    : RFQ_DEFAULT_CHECKLIST.map((c, i) => ({ ...c, id: '', sequence: i + 1, provided: null, reason: null })));
+  protected readonly checklistView = computed<RfqChecklistItem[]>(() => {
+    const own = this.selectedResponse()?.checklist ?? [];
+    return own.length ? own : RFQ_DEFAULT_CHECKLIST.map((c, i) => ({ ...c, id: '', sequence: i + 1, provided: null, reason: null }));
+  });
   protected readonly checklistTechnical = computed(() => this.checklistView().filter((c) => c.section === 'TECHNICAL'));
   protected readonly checklistCommercial = computed(() => this.checklistView().filter((c) => c.section === 'COMMERCIAL'));
-  protected readonly checklistAnswered = computed(() => this.checklistView().filter((c) => c.provided != null).length);
+  protected readonly technicalDeviations = computed<RfqDeviation[]>(() =>
+    (this.selectedResponse()?.deviations ?? []).filter((d) => d.category !== 'COMMERCIAL'));
+  protected readonly commercialDeviations = computed<RfqDeviation[]>(() =>
+    (this.selectedResponse()?.deviations ?? []).filter((d) => d.category === 'COMMERCIAL'));
+  /** Before issue: what the requisitions bring as the vendors' starting technical deviations. */
+  protected readonly deviationPreview = computed<RfqDeviation[]>(() => this.sourceDeviations().map((d) => ({
+    clauseNo: d.clauseNo, rfqRequirement: d.rfqRequirement, vendorDeviation: d.vendorDeviation, justification: d.justification,
+  })));
 
-  /** What still stops the buyer from issuing (shown on the last tab). */
+  protected readonly vendorCounts = computed(() => {
+    const v = this.rfq()?.vendors ?? [];
+    return {
+      total: v.length,
+      responded: v.filter((x) => x.status === 'RESPONDED').length,
+      failed: v.filter((x) => x.emailStatus === 'FAILED').length,
+    };
+  });
+
+  /** What still stops the buyer from issuing (shown on the last tab). Documents are optional. */
   protected readonly issueBlockers = computed(() => {
     const h = this.header();
     const out: string[] = [];
+    if (!h.rfqNumber.trim()) out.push('Enter the RFQ number (RFQ Letter)');
     if (!h.projectId) out.push('Choose the project (RFQ Letter)');
-    if (!h.vendorId) out.push('Choose the vendor (RFQ Letter)');
-    else if (this.selectedVendor() && !this.selectedVendor()!.email) out.push('The vendor has no email address in the Vendor Master');
+    if (!this.vendorIds().length) out.push('Select at least one vendor (RFQ Letter → To)');
+    const noEmail = this.vendorIds().map((id) => this.vendorOptions().find((v) => v.id === id)).filter((v) => v && !v.email);
+    if (noEmail.length) out.push(`Add an email address in the Vendor Master for ${noEmail.map((v) => v!.vendorName).join(', ')}`);
+    if (!h.ndaScope) out.push('Choose the RFQ Type (RFQ Letter)');
     if (!h.bidClosingDate) out.push('Set the bid closing date (RFQ Letter)');
     else if (h.bidClosingDate < today()) out.push('Move the bid closing date to today or later (RFQ Letter)');
     if (!h.subject?.trim()) out.push('Enter the subject (RFQ Letter)');
-    if (!this.requisitionIds().length) out.push('Select at least one material requisition (RFQ Letter or Price Schedule)');
+    if (this.materialSource() === 'MATERIAL_REQUISITION' && !this.requisitionIds().length) out.push('Select at least one material requisition (RFQ Letter)');
+    if (this.materialSource() === 'MATERIAL_MASTER' && !this.masterLineCount()) out.push('Add materials from the Material Master (Price Schedule)');
     if (!this.includedLines().length) out.push('Add at least one item with an RFQ quantity (Price Schedule)');
-    if (!this.hasDocument('TERMS_AND_CONDITIONS')) out.push('Attach the terms and conditions (RFQ Letter)');
-    if (h.ndaScope && !this.hasDocument('NON_DISCLOSURE_AGREEMENT')) out.push('Attach the non-disclosure agreement (RFQ Letter)');
-    if (!this.hasDocument('TECHNICAL_SPECIFICATION')) out.push('Upload or select the technical specification documents (Technical Specifications)');
     return [...out, ...this.buyerIssues()];
   });
+  protected readonly canIssueNow = computed(() => !this.issueBlockers().length);
 
-  protected readonly canIssue = computed(() => !this.issueBlockers().length);
-
-  private hasDocument(section: RfqDocumentSection): boolean {
-    return this.documents().some((d) => d.section === section);
-  }
-
-  /** Field problems in what the buyer entered. */
   protected readonly buyerIssues = computed(() => {
     const out: string[] = [];
     const h = this.header();
     if (h.bidClosingDate && h.bidClosingDate < today()) out.push('The bid closing date must be today or later.');
     for (const r of this.scheduleRows()) {
-      if (r.over) out.push(`${r.mrNumber} line ${r.lineNumber}: the RFQ quantity is more than the ${r.balance} still open.`);
-      if (r.rfqQuantity != null && r.rfqQuantity < 0) out.push(`${r.mrNumber} line ${r.lineNumber}: the RFQ quantity cannot be negative.`);
+      const label = r.source === 'MATERIAL_MASTER' ? `Material ${r.itemCode}` : `${r.mrNumber} line ${r.lineNumber}`;
+      if (r.over) out.push(`${label}: the RFQ quantity is more than the balance of ${r.balance}.`);
+      if (r.rfqQuantity != null && r.rfqQuantity < 0) out.push(`${label}: the RFQ quantity cannot be negative.`);
+      if (r.missingQty) out.push(`${label} (Material Master): enter the RFQ quantity, or remove the line.`);
     }
-    this.compliances().forEach((c, i) => {
-      if (!c.requirement.trim()) out.push(`Compliance item ${i + 1}: enter the requirement.`);
-    });
+    this.compliances().forEach((c, i) => { if (!c.requirement.trim()) out.push(`Compliance item ${i + 1}: enter the requirement.`); });
     return out;
   });
 
-  /** Field problems in the vendor's answers (`submit` also needs every answer). */
-  protected vendorIssues(submit: boolean): string[] {
-    const out: string[] = [];
-    if (submit && !this.quotedCurrency().trim()) out.push('Price Schedule: enter the quoted currency.');
-    if (submit) {
-      const unpriced = this.schedule().filter((r) => r.unitPrice == null).length;
-      if (unpriced) out.push(`Price Schedule: enter the unit price of ${unpriced} item${unpriced === 1 ? '' : 's'}.`);
-    }
-    this.otherCharges().forEach((c, i) => {
-      if (!c.title.trim() || c.amount == null) out.push(`Other charge ${i + 1}: enter the title and the amount.`);
-    });
-    for (const c of this.checklist()) {
-      if (c.provided === false && !c.reason?.trim()) out.push(`Checklist — ${c.label}: give the reason it is not provided.`);
-      else if (submit && c.provided == null) out.push(`Checklist — ${c.label}: answer Yes or No.`);
-    }
-    this.compliances().forEach((c, i) => {
-      if (c.compliant === false && !c.remarks?.trim()) out.push(`Compliance item ${i + 1}: say why it is not compliant in the remarks.`);
-      else if (submit && c.compliant == null) out.push(`Compliance item ${i + 1}: answer Compliant Yes or No.`);
-    });
-    return [...out, ...deviationIssues(this.deviations())];
-  }
-
-  protected readonly title = computed(() => {
-    const r = this.rfq();
-    if (!r) return 'New Request for Quotation';
-    return `RFQ ${r.rfqNumber}${r.revisionNo ? ` · Rev ${r.revisionNo}` : ''}`;
+  protected readonly bidClosingDay = computed(() => fromIsoDay(this.header().bidClosingDate));
+  protected readonly canAddCompliance = computed(() => {
+    const list = this.compliances();
+    return !list.length || !!list[list.length - 1].requirement.trim();
   });
 
   // ── Lifecycle ────────────────────────────────────────────────────
@@ -364,6 +379,8 @@ export class RfqWorkspaceComponent implements OnInit {
     this.destroyRef.onDestroy(() => clearInterval(clock));
     const mode = (this.route.snapshot.data['mode'] as Mode | undefined) ?? 'view';
     this.mode.set(mode);
+    const tab = this.route.snapshot.queryParamMap.get('tab');
+    if (tab && tab in RFQ_TABS) this.tabIndex.set(RFQ_TABS[tab as keyof typeof RFQ_TABS]);
     const id = this.route.snapshot.paramMap.get('id');
     void (mode === 'create' || !id ? this.startNew() : this.load(id));
   }
@@ -373,9 +390,11 @@ export class RfqWorkspaceComponent implements OnInit {
       const [defaults] = await Promise.all([lastValueFrom(this.service.getDefaults()), this.loadBuyerSources()]);
       const d = defaults.data;
       this.header.update((h) => ({
-        ...h, subject: d.subject, content: d.content, instructionsToBidders: d.instructionsToBidders,
+        ...h, subject: d.subject, content: d.content, instructionsToBidders: d.instructionsToBidders, rfqNumber: d.nextRfqNumber ?? '',
       }));
+      this.suggestedRfqNumber.set(d.nextRfqNumber || null);
       this.contact.set({ name: d.contactName, email: d.contactEmail, phone: d.contactPhone });
+      await this.loadRequisitionOptions();
     } catch (err) {
       this.loadError.set(this.messageOf(err, 'Unable to start a new RFQ.'));
     } finally {
@@ -383,29 +402,21 @@ export class RfqWorkspaceComponent implements OnInit {
     }
   }
 
-  protected readonly contact = signal<{ name: string | null; email: string | null; phone: string | null }>({
-    name: null, email: null, phone: null,
-  });
-
   private async load(id: string): Promise<void> {
     this.loading.set(true);
     try {
       const rfq = (await lastValueFrom(this.service.getRfq(id))).data;
       if (rfq.permissions?.viewer === 'VENDOR') {
-        // Vendors answer on their own screen.
         void this.router.navigate(['/vendor-rfqs', rfq.id], { replaceUrl: true });
         return;
       }
       this.applyRfq(rfq);
-      if (this.mode() === 'edit' && !rfq.permissions?.canEditBuyer && !rfq.permissions?.canEditCompliance) {
-        this.mode.set('view');
-      }
+      if (this.mode() === 'edit' && !rfq.permissions?.canEditBuyer && !rfq.permissions?.canEditCompliance) this.mode.set('view');
       if (this.buyerEditable()) {
         await this.loadBuyerSources();
         await this.loadRequisitionOptions();
         await this.loadContent(true);
       }
-      this.loadVendorDocuments();
     } catch (err) {
       this.loadError.set(this.messageOf(err, 'Unable to load the RFQ.'));
     } finally {
@@ -418,75 +429,58 @@ export class RfqWorkspaceComponent implements OnInit {
     const h = emptyHeader();
     for (const k of TEXT_KEYS) (h as unknown as Record<string, string | null>)[k] = rfq[k] ?? null;
     this.header.set({
-      ...h,
-      rfqNumber: rfq.rfqNumber, revisionNo: rfq.revisionNo, projectId: rfq.projectId, clientId: rfq.clientId,
-      bidClosingDate: rfq.bidClosingDate, sealedBid: rfq.sealedBid, ndaScope: rfq.ndaScope, vendorId: rfq.vendorId,
+      ...h, rfqNumber: rfq.rfqNumber, projectId: rfq.projectId, clientId: rfq.clientId, bidClosingDate: rfq.bidClosingDate,
+      sealedBid: rfq.sealedBid, ndaScope: rfq.ndaScope,
     });
     this.contact.set({ name: rfq.contactName, email: rfq.contactEmail, phone: rfq.contactPhone });
     this.requisitionIds.set(rfq.requisitions.map((r) => r.requisitionId));
-    this.schedule.set(rfq.items.map((i) => ({
-      key: i.requisitionItemId, id: i.id, requisitionId: i.requisitionId, mrNumber: i.mrNumber, lineNumber: i.lineNumber,
-      itemCode: i.itemCode, description: i.description, uom: i.uom, mrQuantity: i.mrQuantity,
-      quotedElsewhere: null, balance: null, rfqQuantity: i.rfqQuantity, unitPrice: i.unitPrice,
-      exchangeRate: i.exchangeRate, deliveryDuration: i.deliveryDuration, remarks: i.remarks,
-    })));
-    this.compliances.set(rfq.compliances.map((c) => ({ ...c })));
-    this.deviations.set(rfq.deviations.map((d) => ({ ...d })));
-    this.documents.set(rfq.documents.map((d) => ({ ...d })));
-    this.otherCharges.set(rfq.otherCharges.map((c) => ({ ...c })));
-    this.checklist.set(rfq.checklist.map((c) => ({ ...c })));
-    this.quotedCurrency.set(rfq.quotedCurrency ?? '');
-    this.showVendorColumns.set(rfq.permissions?.viewer !== 'BUYER');
-    // Vendors on the select: the saved one at least, so its name shows even before the list loads.
-    if (rfq.vendorId && !this.vendors().some((v) => v.id === rfq.vendorId)) {
-      this.vendors.set([{
-        id: rfq.vendorId, code: rfq.vendorCode ?? '', vendorName: rfq.vendorName ?? '', email: rfq.vendorEmail, address: rfq.vendorAddress,
-      }]);
+    this.vendorIds.set(rfq.vendors.slice().sort((a, b) => a.sequence - b.sequence).map((v) => v.vendorId));
+    // Vendors already on the RFQ show by name even before the full list loads.
+    const known = new Map(this.vendorOptions().map((v) => [v.id, v]));
+    for (const v of rfq.vendors) {
+      if (!known.has(v.vendorId)) known.set(v.vendorId, { id: v.vendorId, code: v.vendorCode ?? '', vendorName: v.vendorName, email: v.vendorEmail, address: v.vendorAddress });
     }
-  }
-
-  /** The chosen vendor's Vendor Master documents (Vendor Qualification tab). */
-  private loadVendorDocuments(): void {
-    const vendorId = this.header().vendorId;
-    const rfq = this.rfq();
-    if (!vendorId) { this.vendorDocuments.set([]); return; }
-    // The buyer may be choosing a vendor the saved RFQ does not have yet.
-    const source = this.buyerEditable() || !rfq || rfq.vendorId !== vendorId
-      ? this.service.getVendorMasterDocuments(vendorId)
-      : this.service.getVendorDocuments(rfq.id);
-    this.vendorDocumentsLoading.set(true);
-    source.subscribe({
-      next: (res) => { this.vendorDocuments.set(res.data ?? []); this.vendorDocumentsLoading.set(false); },
-      error: () => { this.vendorDocuments.set([]); this.vendorDocumentsLoading.set(false); },
-    });
-  }
-
-  protected onVendorChange(vendorId: string | null | undefined): void {
-    if (vendorId === undefined || vendorId === this.header().vendorId) return;
-    this.patch({ vendorId });
-    this.loadVendorDocuments();
-  }
-
-  protected onBidClosing(date: Date | null): void {
-    this.patch({ bidClosingDate: toIsoDay(date) });
+    this.vendorOptions.set([...known.values()]);
+    this.schedule.set(rfq.items.map((i): ScheduleRow => {
+      const source: RfqItemSource = i.source ?? (i.requisitionItemId ? 'MATERIAL_REQUISITION' : 'MATERIAL_MASTER');
+      return {
+        key: source === 'MATERIAL_MASTER' ? masterKey(i.materialId ?? i.id) : i.requisitionItemId!, id: i.id, source,
+        requisitionItemId: i.requisitionItemId, materialId: i.materialId, requisitionId: i.requisitionId, mrNumber: i.mrNumber,
+        lineNumber: source === 'MATERIAL_MASTER' ? null : i.lineNumber,
+        itemCode: i.itemCode, description: i.description, uom: i.uom, mrQuantity: i.mrQuantity,
+        stockOnHand: null, quotedElsewhere: null, ordered: null, draftQty: null, balance: null, rfqQuantity: i.rfqQuantity,
+      };
+    }));
+    this.materialSource.set(rfq.materialSource
+      ?? (!rfq.requisitions.length && rfq.items.some((i) => i.source === 'MATERIAL_MASTER') ? 'MATERIAL_MASTER' : 'MATERIAL_REQUISITION'));
+    this.suggestedRfqNumber.set(null);
+    this.compliances.set(rfq.compliances.map((c) => ({ ...c })));
+    this.documents.set(rfq.documents.map((d) => ({ ...d })));
+    this.showVendorColumns.set(rfq.status !== 'DRAFT' && rfq.responses.some((r) => r.status === 'RESPONDED'));
   }
 
   private async loadBuyerSources(): Promise<void> {
-    const [projects, clients, vendors] = await Promise.all([
-      lastValueFrom(this.projectService.getActiveProjects()),
-      lastValueFrom(this.clientService.getActiveClients()),
-      lastValueFrom(this.service.getVendorOptions()),
-    ]);
-    this.projects.set(projects.data ?? []);
-    this.clients.set(clients.data ?? []);
-    this.vendors.set(vendors.data ?? []);
+    this.vendorsLoading.set(true);
+    try {
+      const [projects, clients, vendors] = await Promise.all([
+        lastValueFrom(this.projectService.getActiveProjects()),
+        lastValueFrom(this.clientService.getActiveClients()),
+        lastValueFrom(this.service.getVendorOptions()),
+      ]);
+      this.projects.set(projects.data ?? []);
+      this.clients.set(clients.data ?? []);
+      const fresh = new Map((vendors.data ?? []).map((v) => [v.id, v]));
+      for (const v of this.vendorOptions()) if (!fresh.has(v.id)) fresh.set(v.id, v);
+      this.vendorOptions.set([...fresh.values()].sort((a, b) => a.vendorName.localeCompare(b.vendorName)));
+    } finally {
+      this.vendorsLoading.set(false);
+    }
   }
 
+  /** Every approved requisition the buyer can see (all projects). */
   private async loadRequisitionOptions(): Promise<void> {
-    const projectId = this.header().projectId;
-    if (!projectId) { this.requisitionOptions.set([]); return; }
     try {
-      this.requisitionOptions.set((await lastValueFrom(this.service.getRequisitionOptions(projectId))).data ?? []);
+      this.requisitionOptions.set((await lastValueFrom(this.service.getRequisitionOptions(null, undefined, this.rfq()?.id ?? null))).data ?? []);
     } catch (err) {
       this.toast(this.messageOf(err, 'Unable to load the approved requisitions.'), true);
     }
@@ -520,30 +514,65 @@ export class RfqWorkspaceComponent implements OnInit {
     }
   }
 
+  /**
+   * Requisition lines follow the selected requisitions; Material Master lines
+   * stay. A requisition line with no balance left is hidden unless it is
+   * already on this RFQ (a revision keeps its lines and quantities).
+   */
   private mergeSchedule(items: RfqSourceItem[], initial: boolean): void {
     const current = new Map(this.schedule().map((r) => [r.key, r]));
-    this.schedule.set(items.map((i) => {
+    let hidden = 0;
+    const fromRequisitions = items.flatMap((i): ScheduleRow[] => {
       const had = current.get(i.requisitionItemId);
-      return {
-        key: i.requisitionItemId,
-        id: had?.id ?? null,
-        requisitionId: i.requisitionId,
-        mrNumber: i.mrNumber,
-        lineNumber: i.lineNumber,
-        itemCode: i.itemCode,
-        description: i.description,
-        uom: i.uom,
-        mrQuantity: i.mrQuantity,
-        quotedElsewhere: i.quotedElsewhere,
+      if (!had && i.balance <= 0) { hidden += 1; return []; }
+      return [{
+        key: i.requisitionItemId, id: had?.id ?? null, source: 'MATERIAL_REQUISITION', requisitionItemId: i.requisitionItemId,
+        materialId: i.materialId, requisitionId: i.requisitionId, mrNumber: i.mrNumber,
+        lineNumber: i.lineNumber, itemCode: i.itemCode, description: i.description, uom: i.uom, mrQuantity: i.mrQuantity,
+        stockOnHand: i.stockOnHand ?? 0, quotedElsewhere: i.quotedElsewhere, ordered: i.ordered ?? 0, draftQty: i.draftQty ?? 0,
         balance: i.balance,
-        // A line already on the RFQ keeps its quantity; a new one starts at what is still open.
+        // A line already on the RFQ keeps its quantity; a new one starts at its balance.
         rfqQuantity: had ? had.rfqQuantity : initial ? null : (i.balance > 0 ? i.balance : null),
-        unitPrice: had?.unitPrice ?? null,
-        exchangeRate: had?.exchangeRate ?? null,
-        deliveryDuration: had?.deliveryDuration ?? null,
-        remarks: had?.remarks ?? null,
-      };
+      }];
+    });
+    this.hiddenClosedLines.set(hidden);
+    const fromMaster = this.schedule().filter((r) => r.source === 'MATERIAL_MASTER');
+    // A requisition now brings a material that was picked from the master: the master line goes.
+    const mrMaterials = new Set(fromRequisitions.map((r) => r.materialId).filter(Boolean));
+    const clashing = fromMaster.filter((r) => r.materialId && mrMaterials.has(r.materialId));
+    if (clashing.length) {
+      this.toast(`${clashing.map((r) => r.itemCode).join(', ')}: now brought in by a Material Requisition — the Material Master line was removed.`, true);
+    }
+    this.schedule.set([...fromRequisitions, ...fromMaster.filter((r) => !clashing.includes(r))]);
+  }
+
+  // ── Material Master lines ────────────────────────────────────────
+
+  /** Opens the Material Master picker; picked materials are added to the price schedule. */
+  protected async addFromMaterialMaster(): Promise<void> {
+    const ref = this.dialog.open<RfqMaterialPickerComponent, RfqMaterialPickerData, RfqMaterialOption[]>(RfqMaterialPickerComponent, {
+      data: {
+        existing: this.schedule().filter((r) => r.materialId).map((r) => ({ materialId: r.materialId!, source: r.source })),
+      },
+      width: '1000px',
+      maxWidth: '96vw',
+      autoFocus: 'first-tabbable',
+      viewContainerRef: this.viewContainerRef,
+    });
+    const picked = (await lastValueFrom(ref.afterClosed())) ?? [];
+    if (!picked.length) return;
+    const have = new Set(this.schedule().map((r) => r.materialId).filter(Boolean));
+    const rows = picked.filter((m) => !have.has(m.materialId)).map((m): ScheduleRow => ({
+      key: masterKey(m.materialId), id: null, source: 'MATERIAL_MASTER', requisitionItemId: null, materialId: m.materialId,
+      requisitionId: null, mrNumber: null, lineNumber: null, itemCode: m.code, description: m.description, uom: m.uom,
+      mrQuantity: null, stockOnHand: null, quotedElsewhere: null, ordered: null, draftQty: null, balance: null, rfqQuantity: null,
     }));
+    this.schedule.update((list) => [...list, ...rows]);
+    if (rows.length) this.toast(`${rows.length} material${rows.length === 1 ? '' : 's'} added — enter the RFQ quantities on the Price Schedule.`);
+  }
+
+  protected removeScheduleRow(key: string): void {
+    this.schedule.update((list) => list.filter((r) => r.key !== key));
   }
 
   /** Keeps typed items and those of requisitions still selected; adds the newly selected requisitions' items. */
@@ -552,38 +581,50 @@ export class RfqWorkspaceComponent implements OnInit {
     const kept = this.compliances().filter((c) => !c.sourceComplianceId || sourceIds.has(c.sourceComplianceId));
     const have = new Set(kept.map((c) => c.sourceComplianceId).filter(Boolean));
     const added: RfqCompliance[] = source.filter((s) => !have.has(s.id)).map((s) => ({
-      id: null, sequence: 0, sourceComplianceId: s.id, sourceRequisitionId: s.requisitionId, sourceMrNumber: s.mrNumber,
-      requirement: s.requirement, vendorResponse: null, compliant: null, remarks: null,
+      id: null, sequence: 0, sourceComplianceId: s.id, sourceRequisitionId: s.requisitionId, sourceMrNumber: s.mrNumber, requirement: s.requirement,
     }));
     this.compliances.set([...kept, ...added]);
   }
 
   // ── Buyer edits ──────────────────────────────────────────────────
 
-  protected patch(p: Partial<HeaderState>): void {
-    this.header.update((h) => ({ ...h, ...p }));
-  }
-
-  protected text(key: RfqTextField): string {
-    return this.header()[key] ?? '';
-  }
-
-  protected setText(key: RfqTextField, value: string): void {
-    this.patch({ [key]: value } as Partial<HeaderState>);
-  }
+  protected patch(p: Partial<HeaderState>): void { this.header.update((h) => ({ ...h, ...p })); }
+  protected text(key: RfqTextField): string { return this.header()[key] ?? ''; }
+  protected setText(key: RfqTextField, value: string): void { this.patch({ [key]: value } as Partial<HeaderState>); }
+  protected onBidClosing(date: Date | null): void { this.patch({ bidClosingDate: toIsoDay(date) }); }
 
   protected async onProjectChange(projectId: string | null): Promise<void> {
     if (!projectId || projectId === this.header().projectId) return;
     const project = this.projects().find((p) => p.id === projectId);
-    // Requisitions belong to one project: changing it starts the selection over.
+    // Requisitions belong to one project: changing it keeps only that project's requisitions.
     this.patch({ projectId, clientId: project?.clientId ?? null });
-    this.requisitionIds.set([]);
-    await this.loadRequisitionOptions();
-    await this.loadContent();
+    const keep = this.requisitionIds().filter((id) => this.requisitionOptions().find((o) => o.id === id)?.projectId === projectId);
+    if (keep.length !== this.requisitionIds().length) {
+      this.requisitionIds.set(keep);
+      await this.loadContent();
+    }
   }
 
   protected async onRequisitionsChange(ids: Array<string | null | undefined>): Promise<void> {
-    const clean = ids.filter((v): v is string => !!v);
+    const options = new Map(this.requisitionOptions().map((o) => [o.id, o]));
+    let clean = ids.filter((v): v is string => !!v && options.has(v));
+    // The first requisition chosen sets the project; requisitions of other projects are not allowed.
+    if (!this.header().projectId && clean.length) {
+      const first = options.get(clean[0])!;
+      const project = this.projects().find((p) => p.id === first.projectId);
+      this.patch({ projectId: first.projectId, clientId: project?.clientId ?? null });
+    }
+    const projectId = this.header().projectId;
+    const before = clean.length;
+    clean = clean.filter((id) => options.get(id)!.projectId === projectId);
+    if (clean.length < before) this.toast('Requisitions of another project cannot be added — an RFQ is for one project.', true);
+    // A requisition with no balance left cannot be added (one already on the RFQ stays).
+    const current = new Set(this.requisitionIds());
+    const closed = clean.filter((id) => !current.has(id) && options.get(id)!.fullyAllocated);
+    if (closed.length) {
+      clean = clean.filter((id) => !closed.includes(id));
+      this.alertNoBalance(closed.map((id) => options.get(id)!.mrNumber));
+    }
     this.requisitionIds.set(clean);
     await this.loadContent();
   }
@@ -598,59 +639,39 @@ export class RfqWorkspaceComponent implements OnInit {
   }
 
   protected fillOpenQuantities(): void {
-    this.schedule.update((rows) => rows.map((r) => ({ ...r, rfqQuantity: r.balance && r.balance > 0 ? r.balance : null })));
+    this.schedule.update((rows) => rows.map((r) => (r.source === 'MATERIAL_MASTER'
+      ? r
+      : { ...r, rfqQuantity: r.balance && r.balance > 0 ? r.balance : null })));
+  }
+
+  private alertNoBalance(mrNumbers: string[]): void {
+    this.dialog.open<ConfirmDialogComponent, ConfirmDialogData>(ConfirmDialogComponent, {
+      width: '460px',
+      data: {
+        title: `Material Requisition ${mrNumbers.join(', ')}`,
+        message: RFQ_NO_BALANCE_MESSAGE,
+        confirmText: 'OK',
+        cancelText: 'Close',
+        icon: 'inventory',
+      },
+    });
   }
 
   protected addCompliance(): void {
-    this.attempted.set(false);
     this.compliances.update((list) => [...list, {
-      id: null, sequence: 0, sourceComplianceId: null, sourceRequisitionId: null, sourceMrNumber: null,
-      requirement: '', vendorResponse: null, compliant: null, remarks: null,
+      id: null, sequence: 0, sourceComplianceId: null, sourceRequisitionId: null, sourceMrNumber: null, requirement: '',
     }]);
   }
 
-  protected readonly canAddCompliance = computed(() => {
-    const list = this.compliances();
-    return !list.length || !!list[list.length - 1].requirement.trim();
-  });
-
-  protected setCompliance(index: number, patch: Partial<RfqCompliance>): void {
-    this.compliances.update((list) => list.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+  protected setCompliance(index: number, requirement: string): void {
+    this.compliances.update((list) => list.map((c, i) => (i === index ? { ...c, requirement } : c)));
   }
 
   protected removeCompliance(index: number): void {
     this.compliances.update((list) => list.filter((_, i) => i !== index));
   }
 
-  // ── Vendor edits ─────────────────────────────────────────────────
-
-  protected setPrice(key: string, patch: Partial<Pick<ScheduleRow, 'unitPrice' | 'exchangeRate' | 'deliveryDuration' | 'remarks'>>): void {
-    this.schedule.update((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  }
-
-  protected numberOf(event: Event): number | null {
-    return num((event.target as HTMLInputElement).value);
-  }
-
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected addCharge(): void {
-    this.otherCharges.update((list) => [...list, { title: '', amount: null }]);
-  }
-
-  protected setCharge(index: number, patch: Partial<RfqOtherCharge>): void {
-    this.otherCharges.update((list) => list.map((c, i) => (i === index ? { ...c, ...patch } : c)));
-  }
-
-  protected removeCharge(index: number): void {
-    this.otherCharges.update((list) => list.filter((_, i) => i !== index));
-  }
-
-  protected setChecklist(key: string, patch: Partial<RfqChecklistItem>): void {
-    this.checklist.update((list) => list.map((c) => (c.key === key ? { ...c, ...patch } : c)));
-  }
+  protected valueOf(event: Event): string { return (event.target as HTMLInputElement).value; }
 
   // ── Saving ───────────────────────────────────────────────────────
 
@@ -659,24 +680,27 @@ export class RfqWorkspaceComponent implements OnInit {
     const texts = Object.fromEntries(TEXT_KEYS.map((k) => [k, h[k]?.trim() ? h[k] : null])) as Partial<RfqTextFields>;
     return {
       ...texts,
-      rfqNumber: h.rfqNumber.trim() || null,
-      revisionNo: h.revisionNo ?? 0,
+      // Unchanged generated number → null: the server hands out the next number (normally the same one).
+      ...(this.rfqNumberEditable()
+        ? { rfqNumber: h.rfqNumber.trim() && h.rfqNumber.trim() !== this.suggestedRfqNumber() ? h.rfqNumber.trim() : null }
+        : {}),
+      materialSource: this.materialSource(),
       projectId: h.projectId ?? undefined,
       clientId: h.clientId,
       bidClosingDate: h.bidClosingDate || null,
       sealedBid: h.sealedBid,
       ndaScope: h.ndaScope,
-      vendorId: h.vendorId,
+      vendorIds: this.vendorIds(),
       requisitionIds: this.requisitionIds(),
-      items: this.includedLines().map((r) => ({ requisitionItemId: r.key, rfqQuantity: r.rfqQuantity! })),
+      items: this.includedLines().filter((r) => r.source === this.materialSource()).map((r) => (r.source === 'MATERIAL_MASTER'
+        ? { source: r.source, materialId: r.materialId, rfqQuantity: r.rfqQuantity! }
+        : { source: r.source, requisitionItemId: r.requisitionItemId, rfqQuantity: r.rfqQuantity! })),
       compliances: this.complianceRequest(),
-      documents: this.documents()
-        .filter((d) => BUYER_SECTIONS.includes(d.section))
-        .map((d) => ({
-          section: d.section, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
-          mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, sourceRequisitionId: d.sourceRequisitionId,
-          sourceDocumentId: d.sourceDocumentId,
-        })),
+      documents: this.documents().filter((d) => BUYER_SECTIONS.includes(d.section)).map((d) => ({
+        section: d.section, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
+        mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, sourceRequisitionId: d.sourceRequisitionId,
+        sourceDocumentId: d.sourceDocumentId,
+      })),
     };
   }
 
@@ -686,12 +710,11 @@ export class RfqWorkspaceComponent implements OnInit {
     }));
   }
 
-  /** Saves the draft (or, once issued, the compliance requirements). Returns the saved RFQ. */
+  /** Saves the draft (or, once issued, the compliance requirements). Returns the saved revision. */
   protected async save(quiet = false): Promise<Rfq | null> {
     this.attempted.set(true);
-    if (this.buyerEditable() && !this.header().projectId) {
-      this.tabIndex.set(0);
-      this.toast('Choose the project first (RFQ Letter).', true);
+    if (!this.letterValid()) {
+      this.blockOnLetter();
       return null;
     }
     const issues = this.buyerIssues();
@@ -709,7 +732,6 @@ export class RfqWorkspaceComponent implements OnInit {
       this.applyRfq(saved);
       this.attempted.set(false);
       if (!current) {
-        // Stay in the editor, now on the saved RFQ's URL.
         this.mode.set('edit');
         void this.router.navigate(['/rfqs', saved.id, 'edit'], { replaceUrl: true });
       }
@@ -726,16 +748,23 @@ export class RfqWorkspaceComponent implements OnInit {
 
   protected async issue(): Promise<void> {
     this.attempted.set(true);
+    if (!this.letterValid()) {
+      this.blockOnLetter();
+      return;
+    }
     const blockers = this.issueBlockers();
     if (blockers.length) {
-      this.tabIndex.set(this.tabCount - 1);
+      this.tabIndex.set(RFQ_TABS.review);
       this.toast(blockers[0], true);
       return;
     }
-    const vendor = this.selectedVendor();
+    const n = this.vendorIds().length;
+    const superseding = this.revisionNo() > 0;
     const ok = await this.confirm({
-      title: 'Issue RFQ to the vendor?',
-      message: `The RFQ will be emailed to ${vendor?.vendorName ?? 'the vendor'}${vendor?.email ? ` (${vendor.email})` : ''} with links to acknowledge and view it. After issuing, only the compliance requirements can still change.`,
+      title: `Issue Rev ${this.revisionNo()} to ${n} vendor${n === 1 ? '' : 's'}?`,
+      message: `Each vendor is emailed separately (none sees the others) with links to acknowledge and view the RFQ.`
+        + (superseding ? ` Rev ${this.revisionNo() - 1} becomes read-only history, with its responses.` : '')
+        + ' After issuing, only the compliance requirements can still change.',
       confirmText: 'Issue RFQ',
       icon: 'send',
     });
@@ -745,63 +774,10 @@ export class RfqWorkspaceComponent implements OnInit {
     this.saving.set(true);
     try {
       const issued = (await lastValueFrom(this.service.issue(saved.id))).data;
-      this.toast(`RFQ ${issued.rfqNumber} issued to ${issued.vendorName}`);
-      void this.router.navigate(['/rfqs', issued.id]);
+      this.toast(`RFQ ${issued.rfqNumber} Rev ${issued.revisionNo} issued — emailing ${n} vendor${n === 1 ? '' : 's'}`);
+      void this.router.navigate(['/rfqs', issued.id], { queryParams: { tab: 'vendors' } });
     } catch (err) {
       this.toast(this.messageOf(err, 'Unable to issue the RFQ.'), true);
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  protected async saveQuotation(submit: boolean): Promise<void> {
-    const rfq = this.rfq();
-    if (!rfq) return;
-    this.submitAttempted.set(submit);
-    this.attempted.set(true);
-    const issues = this.vendorIssues(submit);
-    if (issues.length) {
-      this.toast(issues[0], true);
-      return;
-    }
-    if (submit) {
-      const ok = await this.confirm({
-        title: 'Submit the quotation?',
-        message: 'The buyer is told your quotation is in. You can still correct it until the RFQ is completed or approved.',
-        confirmText: 'Submit Quotation',
-        icon: 'send',
-      });
-      if (!ok) return;
-    }
-    const request: RfqVendorResponseRequest = {
-      quotedCurrency: this.quotedCurrency().trim().toUpperCase() || null,
-      items: this.schedule().filter((r) => r.id).map((r) => ({
-        id: r.id!, unitPrice: r.unitPrice, exchangeRate: r.exchangeRate,
-        deliveryDuration: r.deliveryDuration?.trim() || null, remarks: r.remarks?.trim() || null,
-      })),
-      otherCharges: this.otherCharges().map((c) => ({ title: c.title.trim(), amount: c.amount ?? 0 })),
-      checklist: this.checklist().map((c) => ({ key: c.key, provided: c.provided, reason: c.reason?.trim() || null })),
-      compliances: this.compliances().filter((c) => c.id).map((c) => ({
-        id: c.id!, vendorResponse: c.vendorResponse?.trim() || null, compliant: c.compliant, remarks: c.remarks?.trim() || null,
-      })),
-      deviations: this.deviations().map((d) => ({
-        clauseNo: d.clauseNo.trim(), rfqRequirement: d.rfqRequirement.trim(), vendorDeviation: d.vendorDeviation,
-        justification: d.justification?.trim() || null,
-      })),
-      qualificationDocuments: this.documents().filter((d) => d.section === 'VENDOR_QUALIFICATION' && !this.qualificationLocked(d)).map((d) => ({
-        section: d.section, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
-        mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, vendorDocumentId: d.vendorDocumentId,
-      })),
-      submit,
-    };
-    this.saving.set(true);
-    try {
-      const saved = (await lastValueFrom(this.service.saveVendorResponse(rfq.id, request))).data;
-      this.applyRfq(saved);
-      this.attempted.set(false);
-      this.toast(submit ? 'Quotation submitted' : 'Quotation saved');
-    } catch (err) {
-      this.toast(this.messageOf(err, 'Unable to save the quotation.'), true);
     } finally {
       this.saving.set(false);
     }
@@ -812,9 +788,9 @@ export class RfqWorkspaceComponent implements OnInit {
     if (!rfq) return;
     const label = rfqStatusLabel(status);
     const ok = await this.confirm({
-      title: `${label === 'Cancelled' ? 'Cancel' : `Mark as ${label}`} — RFQ ${rfq.rfqNumber}?`,
+      title: `${status === 'CANCELLED' ? 'Cancel' : `Mark as ${label}`} — RFQ ${rfq.rfqNumber} Rev ${rfq.revisionNo}?`,
       message: status === 'CANCELLED'
-        ? 'The RFQ is cancelled and its quantities are open again for another RFQ. This cannot be undone.'
+        ? 'The revision is cancelled and its quantities are open again for another RFQ. This cannot be undone.'
         : `${RFQ_STATUS_HINTS[status]}.`,
       confirmText: status === 'CANCELLED' ? 'Cancel RFQ' : `Mark ${label}`,
       cancelText: 'Keep as is',
@@ -833,69 +809,236 @@ export class RfqWorkspaceComponent implements OnInit {
     }
   }
 
-  // ── Navigation ───────────────────────────────────────────────────
-
-  protected readonly tabCount = 12;
-
-  protected next(): void { this.tabIndex.update((i) => Math.min(i + 1, this.tabCount - 1)); }
-  protected previous(): void { this.tabIndex.update((i) => Math.max(i - 1, 0)); }
-
-  protected backToList(): void { void this.router.navigate(['/rfqs']); }
-
-  protected edit(): void {
+  /** New Version: the next revision (draft) from this issued one. */
+  protected async newVersion(): Promise<void> {
     const rfq = this.rfq();
-    if (rfq) void this.router.navigate(['/rfqs', rfq.id, 'edit']);
+    if (!rfq) return;
+    const ok = await this.confirm({
+      title: `Create Rev ${rfq.revisionNo + 1} of RFQ ${rfq.rfqNumber}?`,
+      message: `A draft copy of Rev ${rfq.revisionNo} is created — package, items, documents and vendors — for you to change and issue. ` +
+        `Rev ${rfq.revisionNo} stays as it is (vendors can still answer it) until Rev ${rfq.revisionNo + 1} is issued.`,
+      confirmText: 'Create New Version',
+      icon: 'library_add',
+    });
+    if (!ok) return;
+    this.saving.set(true);
+    try {
+      const created = (await lastValueFrom(this.service.createRevision(rfq.id))).data;
+      this.toast(`Rev ${created.revisionNo} created as a draft`);
+      await this.router.navigate(['/rfqs', created.id, 'edit']);
+      this.mode.set('edit');
+      this.tabIndex.set(RFQ_TABS.letter);
+      await this.load(created.id);
+    } catch (err) {
+      this.toast(this.messageOf(err, 'Unable to create the new version.'), true);
+    } finally {
+      this.saving.set(false);
+    }
   }
 
-  // ── Helpers ──────────────────────────────────────────────────────
+  protected async resend(vendorRowId: string): Promise<void> {
+    const rfq = this.rfq();
+    if (!rfq) return;
+    this.resending.set(vendorRowId);
+    try {
+      const res = await lastValueFrom(this.service.resendVendorEmail(rfq.id, vendorRowId));
+      this.toast(res.message, res.data.emailStatus !== 'SENT');
+      await this.refresh();
+    } catch (err) {
+      this.toast(this.messageOf(err, 'Unable to send the email again.'), true);
+    } finally {
+      this.resending.set(null);
+    }
+  }
 
-  protected readonly downloading = signal<string | null>(null);
+  /** Reloads the revision (e.g. to see email delivery and vendor progress). */
+  protected async refresh(): Promise<void> {
+    const rfq = this.rfq();
+    if (!rfq) return;
+    try {
+      const fresh = (await lastValueFrom(this.service.getRfq(rfq.id))).data;
+      this.applyRfq(fresh);
+    } catch (err) {
+      this.toast(this.messageOf(err, 'Unable to refresh the RFQ.'), true);
+    }
+  }
 
-  protected canDownload(status: RfqStatus | null | undefined): boolean { return canDownloadRfqPdf(status); }
+  protected openShare(response: RfqVendorResponse): void {
+    const rfq = this.rfq();
+    if (!rfq) return;
+    const phone = window.matchMedia?.('(max-width: 600px)').matches ?? false;
+    this.dialog.open<RfqShareDrawerComponent, RfqShareDrawerData, RfqShareResult | null>(RfqShareDrawerComponent, {
+      data: { rfq, response },
+      viewContainerRef: this.viewContainerRef,
+      panelClass: ['upm-drawer-panel'],
+      position: { right: '0', top: '0' },
+      width: phone ? '100vw' : '620px',
+      maxWidth: '100vw',
+      height: '100%',
+      maxHeight: '100vh',
+      autoFocus: false,
+    });
+  }
 
-  /** Downloads the RFQ as a PDF. */
-  protected async downloadPdf(rfq: { id: string; rfqNumber: string; revisionNo: number }, event?: Event): Promise<void> {
-    event?.stopPropagation();
-    if (this.downloading()) return;
-    this.downloading.set(rfq.id);
+  /** Shows one vendor's response on a response tab. */
+  protected viewResponse(response: RfqVendorResponse, tab: keyof typeof RFQ_TABS = 'schedule'): void {
+    this.selectedResponseId.set(response.id);
+    if (tab === 'schedule') this.showVendorColumns.set(true);
+    this.tabIndex.set(RFQ_TABS[tab]);
+  }
+
+  protected async downloadPdf(): Promise<void> {
+    const rfq = this.rfq();
+    if (!rfq || this.downloading()) return;
+    this.downloading.set(true);
     try {
       await this.service.downloadPdf(rfq);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {
-      this.downloading.set(null);
+      this.downloading.set(false);
     }
   }
+
+  // ── Navigation ───────────────────────────────────────────────────
+
+  protected next(): void {
+    if (this.tabIndex() === RFQ_TABS.letter && !this.letterValid()) {
+      this.blockOnLetter();
+      return;
+    }
+    this.tabIndex.update((i) => Math.min(i + 1, this.tabCount - 1));
+  }
+
+  /**
+   * Tab headers: while the RFQ Letter's mandatory fields are missing, the
+   * other tabs cannot be reached (the group is sent back to the Letter).
+   */
+  protected onTabChange(index: number): void {
+    this.tabIndex.set(index);
+    if (index !== RFQ_TABS.letter && !this.letterValid()) {
+      // The tab group already moved: move it back once this change has rendered.
+      setTimeout(() => this.blockOnLetter());
+    }
+  }
+
+  private blockOnLetter(): void {
+    this.letterAttempted.set(true);
+    this.tabIndex.set(RFQ_TABS.letter);
+    const labels: Record<string, string> = { rfqNumber: 'RFQ Number', project: 'Project', bidClosingDate: 'Bid Closing Date', vendors: 'To — Vendors' };
+    const missing = Object.keys(this.letterErrors()).map((k) => labels[k]);
+    this.toast(`Complete the mandatory RFQ Letter fields: ${missing.join(', ')}.`, true);
+  }
+
+  // ── Material source ──────────────────────────────────────────────
+
+  /**
+   * Switching the material source. Materials of the other source are never
+   * dropped silently: the buyer confirms first (requisitions, their lines,
+   * compliance items and documents — or the Material Master lines — go).
+   */
+  protected async onMaterialSourceChange(next: RfqItemSource): Promise<void> {
+    const previous = this.materialSource();
+    if (next === previous) return;
+    this.materialSource.set(next);
+    const toMaster = next === 'MATERIAL_MASTER';
+    const mrCount = this.requisitionIds().length;
+    const mrLines = this.schedule().filter((r) => r.source === 'MATERIAL_REQUISITION').length;
+    const masterLines = this.masterLineCount();
+    const losing = toMaster ? mrCount + mrLines : masterLines;
+    if (losing) {
+      const ok = await this.confirm({
+        title: `Switch the material source to ${toMaster ? 'Material Master' : 'Material Requisition'}?`,
+        message: toMaster
+          ? `The ${mrCount} selected material requisition${mrCount === 1 ? '' : 's'} and ${mrLines} item${mrLines === 1 ? '' : 's'} on the Price Schedule `
+            + '(with the compliance items and documents brought from them) will be removed. The RFQ will quote materials picked from the Material Master.'
+          : `The ${masterLines} Material Master item${masterLines === 1 ? '' : 's'} on the Price Schedule will be removed. `
+            + 'The RFQ will quote lines of approved Material Requisitions.',
+        confirmText: 'Switch and remove',
+        cancelText: 'Keep current source',
+        color: 'warn',
+        icon: 'swap_horiz',
+      });
+      if (!ok) {
+        this.materialSource.set(previous);
+        return;
+      }
+    }
+    if (toMaster) {
+      if (mrCount || mrLines) {
+        this.requisitionIds.set([]);
+        this.schedule.update((rows) => rows.filter((r) => r.source === 'MATERIAL_MASTER'));
+        await this.loadContent();
+      }
+    } else {
+      this.schedule.update((rows) => rows.filter((r) => r.source === 'MATERIAL_REQUISITION'));
+    }
+  }
+
+  // ── Price schedule: requisition line selection ───────────────────
+
+  /** A requisition line is on the RFQ when it has an RFQ quantity. */
+  protected isLineIncluded(row: ScheduleRow): boolean { return (row.rfqQuantity ?? 0) > 0; }
+
+  protected toggleLine(key: string, on: boolean): void {
+    this.schedule.update((rows) => rows.map((r) => (r.key !== key ? r : {
+      ...r, rfqQuantity: on ? (r.rfqQuantity && r.rfqQuantity > 0 ? r.rfqQuantity : (r.balance && r.balance > 0 ? r.balance : null)) : null,
+    })));
+  }
+
+  protected readonly mrLines = computed(() => this.scheduleRows().filter((r) => r.source === 'MATERIAL_REQUISITION'));
+  protected readonly allMrLinesIncluded = computed(() => {
+    const lines = this.mrLines().filter((r) => (r.balance ?? 0) > 0 || this.isLineIncluded(r));
+    return lines.length > 0 && lines.every((r) => this.isLineIncluded(r));
+  });
+  protected readonly someMrLinesIncluded = computed(() => !this.allMrLinesIncluded() && this.mrLines().some((r) => this.isLineIncluded(r)));
+
+  /** Includes every requisition line with a balance (a typed quantity is kept), or none. */
+  protected toggleAllLines(on: boolean): void {
+    this.schedule.update((rows) => rows.map((r) => (r.source !== 'MATERIAL_REQUISITION' ? r : {
+      ...r, rfqQuantity: on ? (r.rfqQuantity && r.rfqQuantity > 0 ? r.rfqQuantity : (r.balance && r.balance > 0 ? r.balance : null)) : null,
+    })));
+  }
+  protected previous(): void { this.tabIndex.update((i) => Math.max(i - 1, 0)); }
+  protected backToList(): void { void this.router.navigate(['/rfqs']); }
+  protected history(): void {
+    const rfq = this.rfq();
+    if (rfq) void this.router.navigate(['/rfqs', rfq.id, 'history']);
+  }
+  protected openLatest(): void {
+    const id = this.rfq()?.latestRevisionId;
+    if (id) void this.router.navigate(['/rfqs', id]).then(() => this.load(id));
+  }
+  protected edit(): void {
+    const rfq = this.rfq();
+    if (rfq) void this.router.navigate(['/rfqs', rfq.id, 'edit']).then(() => { this.mode.set('edit'); void this.load(rfq.id); });
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────
 
   protected statusText(s: RfqStatus): string { return rfqStatusLabel(s); }
   protected statusHint(s: RfqStatus): string { return RFQ_STATUS_HINTS[s]; }
   protected statusClass(s: RfqStatus): string { return `status-chip rfq-status rfq-status--${s.toLowerCase()}`; }
+  protected vendorStatusText(s: RfqVendorStatus): string { return RFQ_VENDOR_STATUS_LABELS[s] ?? s; }
+  protected vendorStatusClass(s: RfqVendorStatus): string { return `rw-vs rw-vs--${s.toLowerCase()}`; }
+  protected emailText(s: RfqEmailStatus): string { return RFQ_EMAIL_STATUS_LABELS[s] ?? s; }
   protected ndaLabel(v: RfqNdaScope | null): string { return v ? RFQ_NDA_LABELS[v] : '—'; }
-
-  protected humanize(v: string): string {
-    return v.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  }
+  protected canDownload(): boolean { return canDownloadRfqPdf(this.rfq()?.status); }
+  protected stop(event: Event): void { event.stopPropagation(); }
 
   /** '0002 - Short description - 3 items' */
-  protected requisitionLabel(mrNumber: string, shortDescription: string | null, itemCount: number): string {
-    return `${mrNumber} - ${shortDescription?.trim() || 'No short description'} - ${itemCount} item${itemCount === 1 ? '' : 's'}`;
-  }
-
-    protected stop(event: Event): void { event.stopPropagation(); }
-
-  protected answerError(c: { provided?: boolean | null; compliant?: boolean | null }, value: 'provided' | 'compliant'): boolean {
-    return this.attempted() && this.submitAttempted() && c[value] == null;
+  protected requisitionLabel(mrNumber: string, shortDescription: string | null, itemCount: number | null): string {
+    const items = itemCount == null ? '' : ` - ${itemCount} item${itemCount === 1 ? '' : 's'}`;
+    return `${mrNumber} - ${shortDescription?.trim() || 'No short description'}${items}`;
   }
 
   private async confirm(data: ConfirmDialogData): Promise<boolean> {
-    const ref = this.dialog.open(ConfirmDialogComponent, { data, width: '460px' });
+    const ref = this.dialog.open(ConfirmDialogComponent, { data, width: '480px' });
     return !!(await lastValueFrom(ref.afterClosed()));
   }
 
   private toast(message: string, error = false): void {
-    this.snack.open(message, error ? 'Close' : 'OK', {
-      duration: error ? 6000 : 3500, ...(error ? { panelClass: ['error-snackbar'] } : {}),
-    });
+    this.snack.open(message, error ? 'Close' : 'OK', { duration: error ? 6000 : 3500, ...(error ? { panelClass: ['error-snackbar'] } : {}) });
   }
 
   private messageOf(err: unknown, fallback: string): string {

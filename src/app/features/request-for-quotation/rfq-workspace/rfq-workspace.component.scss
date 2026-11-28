@@ -329,3 +329,134 @@ th.rw-vcol { background: #fff6e5 !important; }
   vertical-align: -3px;
   color: #b26a00;
 }
+
+// ── Revisions, vendors and responses ───────────────────────────────
+.rw-grow { flex: 1 1 auto; }
+.rw-rev--latest { background: #e3f0fd; color: var(--primary); }
+.rw-note--old { background: #fff3e0; color: #8a5300; }
+
+// Help shown on hover only (no permanent hint text).
+.rw-info {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: #8aa0b8;
+  cursor: help;
+  vertical-align: -4px;
+
+  &:hover, &:focus { color: var(--primary); outline: none; }
+}
+
+.rw-radios--error { outline: 1px solid var(--error); border-radius: var(--r-sm); padding: 4px 6px; }
+
+.rw-respick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: #f7f9fc;
+
+  &__field { width: min(380px, 100%); }
+}
+
+.rw-vs {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--invited { background: #eceff1; color: #455a64; }
+  &--issued { background: #e3f2fd; color: var(--primary); }
+  &--acknowledged { background: #ede7f6; color: #5e35b1; }
+  &--declined { background: #fbe9e7; color: #bf360c; }
+  &--responded { background: #e8f5e9; color: var(--success); }
+}
+
+.rw-email {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+
+  &--not_sent { background: #eceff1; color: #455a64; }
+  &--pending { background: #fff8e1; color: #8a6d00; }
+  &--sent { background: #e8f5e9; color: var(--success); }
+  &--failed { background: #ffebee; color: var(--error); cursor: help; }
+}
+
+.rw-resend { min-width: 0; padding: 0 6px; font-size: 0.78rem; mat-icon { font-size: 16px; width: 16px; height: 16px; } }
+.rw-vendors { min-width: 900px; }
+.rw-actions { white-space: nowrap; text-align: center; }
+.rw-row--nobid td { color: #9aabbe; }
+
+.rw-tabcount {
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: #e3f0fd;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.rw-tabwarn { margin-left: 4px; font-size: 16px; width: 16px; height: 16px; color: var(--error); }
+
+.rfq-status--superseded { background: #f1f4f9; color: #6f87a3; }
+
+// ── Material source (RFQ Letter) ───────────────────────────────────
+.rw-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 4px 0 12px;
+}
+.rw-master {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.rw-srcchip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  white-space: nowrap;
+  &--master { background: #ede7f6; color: #4527a0; }
+}
+.rw-closed { color: #b26a00; font-weight: 500; }
+::ng-deep .rw-opt--closed .mdc-list-item__primary-text { color: #8a9bb0; }
+
+// ── RFQ Letter: mandatory fields left empty ────────────────────────
+.rw-field--error {
+  --mdc-outlined-text-field-outline-color: var(--error);
+  --mdc-outlined-text-field-hover-outline-color: var(--error);
+  --mdc-outlined-text-field-label-text-color: var(--error);
+  --mat-form-field-outlined-outline-color: var(--error);
+  --mat-form-field-outlined-hover-outline-color: var(--error);
+  --mat-form-field-outlined-label-text-color: var(--error);
+}
+.rw-block--error {
+  border: 1px solid var(--error);
+  border-radius: var(--r-md);
+  padding: 4px;
+}
+
+// ── Price schedule: source + line selection ────────────────────────
+.rw-srcbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.rw-srcchip:not(.rw-srcchip--master) { background: #e3f2fd; color: #0d47a1; }
+.rw-inc { width: 44px; text-align: center; }

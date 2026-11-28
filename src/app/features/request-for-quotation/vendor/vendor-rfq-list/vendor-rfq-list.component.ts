@@ -15,12 +15,15 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { RfqService } from '../../services/rfq.service';
-import { RFQ_STATUS_HINTS, RfqListItem, RfqStatus, rfqStatusLabel } from '../../models/rfq.model';
+import {
+  RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, RfqListItem, RfqStatus, RfqVendorStatus, rfqStatusLabel,
+} from '../../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../../models/rfq-pdf';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { VendorRfqAccessService } from '../../../../core/rbac/vendor-rfq-access.service';
 
-type Stage = 'all' | 'ISSUED' | 'ACKNOWLEDGED' | 'QUOTED';
+/** Filter by my own status on each RFQ. */
+type Stage = 'all' | RfqVendorStatus;
 
 const COLUMNS = ['rfqNumber', 'subject', 'customer', 'bidClosingDate', 'items', 'status', 'action'];
 
@@ -80,7 +83,7 @@ export class VendorRfqListComponent {
           sortBy: 'bidClosingDate',
           sortOrder: 'ASC',
           search: this.search() || undefined,
-          status: stage === 'all' ? undefined : stage,
+          vendorStatus: stage === 'all' ? undefined : stage,
         }).pipe(
           tap((res) => {
             this.rows.set(res.data?.items ?? []);
@@ -132,17 +135,18 @@ export class VendorRfqListComponent {
 
   /** The next step for this RFQ. */
   protected action(row: RfqListItem): { label: string; icon: string; primary: boolean } {
-    switch (row.status) {
+    const open = row.status === 'ISSUED';
+    switch (open ? row.myStatus : null) {
       case 'ISSUED': return { label: 'Acknowledge', icon: 'task_alt', primary: true };
       case 'ACKNOWLEDGED': return { label: 'Respond', icon: 'edit_note', primary: true };
-      case 'QUOTED': return { label: 'View / Update', icon: 'visibility', primary: false };
+      case 'RESPONDED': return { label: 'View / Update', icon: 'visibility', primary: false };
       default: return { label: 'View', icon: 'visibility', primary: false };
     }
   }
 
   protected open(row: RfqListItem, event?: Event): void {
     event?.stopPropagation();
-    if (row.status === 'ISSUED' || row.status === 'DECLINED') {
+    if (row.myStatus === 'ISSUED' || row.myStatus === 'DECLINED') {
       void this.router.navigate(['/vendor-rfqs', row.id, 'acknowledge']);
     } else {
       void this.router.navigate(['/vendor-rfqs', row.id]);
@@ -168,11 +172,13 @@ protected readonly downloading = signal<string | null>(null);
   }
 
   protected statusLabel(s: RfqStatus): string { return rfqStatusLabel(s); }
+  protected myStatusLabel(s: RfqVendorStatus | null): string { return s ? RFQ_VENDOR_STATUS_LABELS[s] : '—'; }
+  protected myStatusClass(s: RfqVendorStatus | null): string { return `vl-vs vl-vs--${(s ?? 'issued').toLowerCase()}`; }
   protected statusHint(s: RfqStatus): string { return RFQ_STATUS_HINTS[s]; }
   protected statusClass(s: RfqStatus): string { return `status-chip rfq-status rfq-status--${s.toLowerCase()}`; }
 
   protected closingSoon(row: RfqListItem): boolean {
-    if (!row.bidClosingDate || !['ISSUED', 'ACKNOWLEDGED'].includes(row.status)) return false;
+    if (!row.bidClosingDate || row.status !== 'ISSUED' || !['ISSUED', 'ACKNOWLEDGED'].includes(row.myStatus ?? '')) return false;
     return (new Date(row.bidClosingDate).getTime() - Date.now()) / 86_400_000 <= 3;
   }
 }

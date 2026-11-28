@@ -11,7 +11,7 @@
       <tr>
         <th class="rg-sr">Sr#</th>
         <th style="width: 14%">Clause No. @if (edit) { <span class="rg-req">*</span> }</th>
-        <th style="width: 36%">RFQ Requirement @if (edit) { <span class="rg-req">*</span> }</th>
+        <th style="width: 36%">{{ requirementLabel() }} @if (edit) { <span class="rg-req">*</span> }</th>
         <th class="rg-check">Vendor Deviation (Yes/No)</th>
         <th style="width: 30%">Justification</th>
         @if (edit) { <th class="rg-actions"><span class="cdk-visually-hidden">Delete</span></th> }
@@ -32,7 +32,7 @@
             <td>
               <input type="text" class="rg-input" [class.rg-input--error]="!!err.rfqRequirement" maxlength="2000"
                 [value]="d.rfqRequirement" (input)="set(i, { rfqRequirement: text($event) })" (blur)="touch(i)"
-                [attr.aria-label]="'RFQ Requirement ' + (i + 1)" aria-required="true" [attr.aria-invalid]="!!err.rfqRequirement" />
+                [attr.aria-label]="requirementLabel() + ' ' + (i + 1)" aria-required="true" [attr.aria-invalid]="!!err.rfqRequirement" />
               @if (err.rfqRequirement) { <div class="rg-error">{{ err.rfqRequirement }}</div> }
             </td>
             <td class="rg-check">
