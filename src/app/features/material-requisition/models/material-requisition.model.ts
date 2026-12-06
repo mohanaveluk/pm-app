@@ -337,13 +337,11 @@ export type SortDirection = 'asc' | 'desc';
 export interface MaterialRequisitionFilter {
   search: string;
   status: MaterialRequisitionStatus | null;
-  projectId: string | null;
 }
 
 export const DEFAULT_MATERIAL_REQUISITION_FILTER: MaterialRequisitionFilter = {
   search: '',
   status: null,
-  projectId: null,
 };
 
 // ── Option lists ────────────────────────────────────────────────────────

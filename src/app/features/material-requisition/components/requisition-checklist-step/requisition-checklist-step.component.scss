@@ -85,7 +85,7 @@ td.chk-check-col { padding-top: 6px; }
   &:focus {
     outline: none;
     border-color: var(--primary);
-    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.15);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
   }
 
   &--error {

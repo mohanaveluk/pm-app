@@ -81,8 +81,8 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: var(--r-md);
-  background: #e3f2fd;
-  color: #0d47a1;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-size: 0.86rem;
 }
 
@@ -460,3 +460,13 @@ th.rw-vcol { background: #fff6e5 !important; }
 }
 .rw-srcchip:not(.rw-srcchip--master) { background: #e3f2fd; color: #0d47a1; }
 .rw-inc { width: 44px; text-align: center; }
+.rw-sealed__link { margin-left: auto; flex: none; }
+.rw-sealed { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: #fff8e1; color: #6d4c00; font-size: 0.86rem; mat-icon { font-size: 18px; width: 18px; height: 18px; flex: none; } }
+
+// Read-only project fields (the project comes from the header).
+.rw-lock { font-size: 18px; width: 18px; height: 18px; color: #8a9ab0; }
+
+// Upload File material source (Budgetary RFQs).
+.rw-upload { margin-top: 8px; padding: 12px; border: 1px dashed var(--mat-sys-outline-variant, #c9d3df); border-radius: 10px; }
+.rw-upload__bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rw-uom { max-width: 90px; }

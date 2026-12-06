@@ -1,0 +1,29 @@
+:host { display: block; }
+.au-page {
+  min-height: calc(100vh - 64px); margin-top: 64px; display: flex; align-items: center; justify-content: center;
+  padding: 32px 16px; background: linear-gradient(160deg, #f4f7fb 0%, #e8eef7 100%);
+}
+.au-card {
+  width: 100%; max-width: 460px; background: #fff; border-radius: 14px; padding: 32px 32px 24px;
+  box-shadow: 0 10px 30px rgba(15, 39, 71, 0.10); border: 1px solid #e3e9f2;
+  @media (max-width: 480px) { padding: 24px 18px 18px; }
+}
+.au-icon {
+  width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  background: #e3f2fd; color: #0d47a1; margin-bottom: 14px;
+  mat-icon { font-size: 28px; width: 28px; height: 28px; }
+  &--ok { background: #e8f5e9; color: #1b5e20; }
+  &--bad { background: #ffebee; color: #b71c1c; }
+}
+h1 { font-size: 1.35rem; margin: 0 0 6px; color: #0f2747; }
+.au-lead { margin: 0 0 20px; color: #5a6b82; font-size: 0.92rem; line-height: 1.5; }
+.au-field { width: 100%; }
+.au-error {
+  display: flex; gap: 6px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px;
+  background: #ffebee; color: #b71c1c; font-size: 0.86rem;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; flex: none; }
+}
+.au-submit { width: 100%; height: 44px; margin-top: 4px; }
+.au-links { display: flex; justify-content: center; gap: 16px; margin-top: 18px; font-size: 0.88rem; a { color: var(--primary, #1565c0); text-decoration: none; } }
+.au-loading { display: flex; justify-content: center; padding: 30px; }
+.au-note { font-size: 0.8rem; color: #6b7c93; margin: 14px 0 0; display: flex; gap: 6px; mat-icon { font-size: 16px; width: 16px; height: 16px; flex: none; } }

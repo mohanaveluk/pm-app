@@ -5,8 +5,6 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject, lastValueFrom, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
 import { MaterialRequisitionService } from '../services/material-requisition.service';
-import { ProjectService } from '../../project/services/project.service';
-import { ProjectOption } from '../../project/models/project.model';
 import {
   DEFAULT_MATERIAL_REQUISITION_FILTER, MaterialRequisition, MaterialRequisitionFilter, MaterialRequisitionListItem,
   MaterialRequisitionSortField, MaterialRequisitionStatus, SortDirection, requisitionStatusLabel,
@@ -22,7 +20,6 @@ const SEARCH_DEBOUNCE_MS = 350;
 @Injectable()
 export class MaterialRequisitionListStore {
   private readonly service = inject(MaterialRequisitionService);
-  private readonly projectService = inject(ProjectService);
   private readonly snack = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -36,8 +33,6 @@ export class MaterialRequisitionListStore {
   readonly error = signal<string | null>(null);
   readonly saving = signal(false);
 
-  readonly projects = signal<ProjectOption[]>([]);
-
   readonly page = signal(0);
   readonly pageSize = signal(20);
   readonly sortBy = signal<MaterialRequisitionSortField>('createdAt');
@@ -50,7 +45,7 @@ export class MaterialRequisitionListStore {
 
   readonly hasActiveFilters = computed(() => {
     const f = this.filter();
-    return !!(f.search || f.status || f.projectId);
+    return !!(f.search || f.status);
   });
 
   constructor() {
@@ -62,8 +57,8 @@ export class MaterialRequisitionListStore {
       .pipe(debounceTime(SEARCH_DEBOUNCE_MS), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe((term) => this.applySearch(term));
 
+    // The API returns the requisitions of the active project only (X-Project-Id).
     this.reload$.next();
-    this.loadProjects();
   }
 
   refresh(): void {
@@ -197,15 +192,6 @@ export class MaterialRequisitionListStore {
     }
   }
 
-  private loadProjects(): void {
-    this.projectService.getActiveProjects().subscribe({
-      next: (res) => this.projects.set(res.data ?? []),
-      error: () => this.snack.open('Unable to load the project filter.', 'Close', {
-        duration: 5000, panelClass: ['error-snackbar'],
-      }),
-    });
-  }
-
   private fetch(): Observable<void> {
     this.loading.set(true);
     this.error.set(null);
@@ -218,7 +204,6 @@ export class MaterialRequisitionListStore {
       sortOrder: this.sortDirection() === 'asc' ? 'ASC' : 'DESC',
       search: f.search || undefined,
       status: f.status ?? undefined,
-      projectId: f.projectId ?? undefined,
     };
 
     return this.service.getRequisitions(params).pipe(

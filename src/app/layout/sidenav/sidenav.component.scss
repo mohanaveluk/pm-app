@@ -4,8 +4,9 @@
   width: 280px;
   height: 100%;
   overflow-y: auto;
-  background: var(--card);
-  border-right: 1px solid var(--border);
+  background: var(--nav-bg);
+  color: var(--nav-fg);
+  border-right: 1px solid var(--nav-border);
   padding: 12px 8px 24px;
   transition: width var(--ease);
 
@@ -24,7 +25,7 @@
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
 
-  mat-icon { color: #5a7a9e; font-size: 20px; width: 20px; height: 20px; }
+  mat-icon { color: var(--nav-muted); font-size: 20px; width: 20px; height: 20px; }
 
   input {
     flex: 1;
@@ -41,7 +42,7 @@
   background: transparent;
   cursor: pointer;
   display: flex;
-  color: #5a7a9e;
+  color: var(--nav-muted);
 
   mat-icon { font-size: 18px; width: 18px; height: 18px; }
 }
@@ -59,13 +60,13 @@
     color: inherit;
     text-decoration: none;
     border-radius: var(--r-sm);
-    &:hover { background: rgba(25, 118, 210, 0.08); }
+    &:hover { background: var(--nav-hover); }
   }
 }
 
 .sidenav__empty {
   padding: 12px 16px;
-  color: #5a7a9e;
+  color: var(--nav-muted);
   font-size: 0.875rem;
 }
 
@@ -74,7 +75,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #8098b8;
+  color: var(--nav-muted);
   padding: 16px 16px 6px;
 }
 
@@ -107,13 +108,14 @@
   cursor: pointer;
   text-decoration: none;
 
-  &:hover { background: rgba(25, 118, 210, 0.08); }
-  &--active { background: rgba(25, 118, 210, 0.12); color: var(--primary); }
+  &:hover { background: var(--nav-hover); }
+  &--active { background: var(--nav-active-bg); color: var(--nav-active-fg); }
 }
 
 .sidenav-flyout {
   min-width: 220px;
-  background: var(--card);
+  background: var(--nav-bg);
+  color: var(--nav-fg);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   box-shadow: var(--sh-lg);
@@ -123,7 +125,7 @@
 .sidenav-flyout__title {
   font-weight: 600;
   padding: 8px 16px;
-  color: #5a7a9e;
+  color: var(--nav-muted);
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;

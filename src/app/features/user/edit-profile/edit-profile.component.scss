@@ -6,7 +6,7 @@
 
 // ── Header ────────────────────────────────────────────────────────
 .ep-header {
-  background: linear-gradient(135deg, #0F4C81 0%, #1565C0 100%);
+  background: var(--hero-bg);
   padding: 80px 32px 28px;
 
   @media(max-width: 600px) { padding: 72px 16px 22px; }
@@ -95,8 +95,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  background: rgba(21,101,192,.06);
-  border: 1px solid rgba(21,101,192,.18);
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
   border-radius: 12px;
   padding: 14px 20px;
   margin-bottom: 24px;
@@ -105,12 +105,12 @@
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    background: rgba(21,101,192,.12);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    .material-icons { font-size: 20px; color: #1565C0; }
+    .material-icons { font-size: 20px; color: var(--primary); }
   }
 
   &__info {
@@ -140,7 +140,7 @@
     align-items: center;
     gap: 4px;
     font-size: .82rem;
-    color: #1565C0;
+    color: var(--primary);
     text-decoration: none;
     white-space: nowrap;
     .material-icons { font-size: 14px; }
@@ -150,8 +150,8 @@
   &__badge {
     font-size: .75rem;
     font-weight: 700;
-    color: #1565C0;
-    background: rgba(21,101,192,.1);
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
     padding: 3px 10px;
     border-radius: 20px;
     white-space: nowrap;
@@ -163,7 +163,7 @@
   background: var(--surface, #fff);
   border-radius: 14px;
   border: 1px solid #e2eaf4;
-  box-shadow: 0 2px 12px rgba(15,76,129,.06);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--primary) 6%, transparent);
   padding: 28px 28px 20px;
   margin-bottom: 20px;
 

@@ -19,7 +19,7 @@
     margin: 0 0 4px;
     font-size: 1.75rem;
     font-weight: 600;
-    color: #0b8bd9;
+    color: var(--primary);
   }
 
   .page-subtitle {
@@ -159,7 +159,7 @@
   display: block;
   font-size: 0.85rem;
   font-weight: 500;
-  color: #1976d2;
+  color: var(--primary);
 }
 
 .tbl-position {
@@ -304,7 +304,7 @@
     .user-role {
       margin: 0 0 2px;
       font-size: 0.78rem;
-      color: #1976d2;
+      color: var(--primary);
       font-weight: 500;
     }
 

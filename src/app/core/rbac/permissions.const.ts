@@ -14,6 +14,12 @@ export const PERMISSIONS = {
   USERS_MANAGE: 'users.manage',
 
   ROLES_MANAGE: 'roles.manage',
+  // Role Master
+  ROLES_VIEW: 'roles.view',
+  ROLES_CREATE: 'roles.create',
+  ROLES_UPDATE: 'roles.update',
+  ROLES_DELETE: 'roles.delete',
+  ROLES_EXPORT: 'roles.export',
   PERMISSIONS_MANAGE: 'permissions.manage',
 
   SERVICE_GROUPS_VIEW: 'service-groups.view',
@@ -216,6 +222,15 @@ export const PERMISSIONS = {
   SYSTEM_MANAGE: 'system.manage',
 
   PROFILE_VIEW: 'profile.view',
+
+  // Bid Opening Authorizers (administrators) and the external authorized users' own account page.
+  BID_OPENING_AUTHORIZERS_VIEW: 'bid-opening-authorizers.view',
+  BID_OPENING_AUTHORIZERS_MANAGE: 'bid-opening-authorizers.manage',
+  // Bid Opening screen of the authorized bid openers (the API decides which RFQs each one sees).
+  BID_OPENING_VIEW: 'bid-opening.view',
+  AUTHORIZED_USER_SECURITY: 'authorized-user.security',
+  // Every signed-in user's own Preferences page.
+  PREFERENCES_VIEW: 'preferences.view',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -224,4 +239,6 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const BASELINE_PERMISSIONS: Permission[] = [
   PERMISSIONS.DASHBOARD_VIEW,
   PERMISSIONS.PROFILE_VIEW,
+  // Any company user can be named an authorized bid opener of a project.
+  PERMISSIONS.BID_OPENING_VIEW,
 ];

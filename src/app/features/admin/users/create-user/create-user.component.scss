@@ -6,7 +6,7 @@
 
 // ── Page header ───────────────────────────────────────────────────
 .cu-header {
-  background: linear-gradient(135deg, #0F4C81 0%, #1565C0 100%);
+  background: var(--hero-bg);
   padding: 20px 32px 28px;
 
   @media(max-width: 600px) { padding: 16px 16px 22px; }
@@ -80,7 +80,7 @@
   background: var(--surface, #fff);
   border-radius: 14px;
   border: 1px solid #e2eaf4;
-  box-shadow: 0 2px 12px rgba(15,76,129,.06);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--primary) 6%, transparent);
   padding: 28px 28px 20px;
   margin-bottom: 20px;
 

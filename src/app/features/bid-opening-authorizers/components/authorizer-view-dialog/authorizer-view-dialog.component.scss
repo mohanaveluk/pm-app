@@ -1,0 +1,45 @@
+.bv-title { display: flex; align-items: center; gap: 8px; mat-icon { color: var(--primary); } }
+.bv-content { min-width: min(780px, 88vw); }
+.bv-loading { display: flex; justify-content: center; padding: 40px; }
+.bv-error { display: flex; align-items: center; gap: 6px; color: var(--error); }
+.bv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.bv-code { font-weight: 700; color: var(--primary); }
+.bv-name { font-size: 1.05rem; font-weight: 600; }
+.bv-muted {
+  color: #6b7c93; font-size: 0.82rem; display: flex; align-items: center; gap: 4px;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+}
+.bv-status {
+  padding: 2px 12px; border-radius: 12px; font-size: 0.8rem; font-weight: 600; background: #e8f5e9; color: #1b5e20;
+  &--off { background: #eceff1; color: #455a64; }
+}
+.bv-facts {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0 0 12px;
+  dt { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7c93; }
+  dd { margin: 2px 0 0; }
+  @media (max-width: 640px) { grid-template-columns: minmax(0, 1fr); }
+}
+.bv-wide { grid-column: 1 / -1; }
+.bv-warn { color: var(--warning); font-weight: 600; }
+.bv-sub { font-size: 0.95rem; margin: 12px 0 8px; }
+.bv-table-wrap { overflow-x: auto; }
+.bv-table {
+  width: 100%; font-size: 0.86rem; border-collapse: separate;
+  th, td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+  th { font-size: 0.76rem; font-weight: 600; background: var(--card); }
+  tr:last-child td { border-bottom: 0; }
+}
+.bv-row--off td { color: #8098b8; }
+.bv-user { display: flex; align-items: center; gap: 8px; }
+.bv-avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+  background: #e3f2fd; color: #0d47a1; font-size: 0.75rem; font-weight: 700; flex: none;
+  &--ext { background: #fff3e0; color: #b45309; }
+}
+.bv-inv {
+  display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 0.75rem; background: #eceff1; color: #37474f;
+  &--activated, &--sent { background: #e8f5e9; color: #1b5e20; }
+  &--pending { background: #fff8e1; color: #8a5a00; }
+  &--failed { background: #ffebee; color: #b71c1c; }
+}
+.bv-actions { white-space: nowrap; }

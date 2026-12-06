@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
-import { ProjectService } from '../../project/services/project.service';
+import { ProjectContextService } from '../../../core/project-context/project-context.service';
 import { ProjectOption } from '../../project/models/project.model';
 import { parseIsoDate, toIsoDate } from '../../project/services/project.mapper';
 import { WbsCostCode } from '../../wbs-cost-code/models/wbs-cost-code.model';
@@ -52,7 +52,8 @@ const n = (value: string | null | undefined): string | null => {
 export class RequisitionFormService {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(MaterialRequisitionService);
-  private readonly projectService = inject(ProjectService);
+  // The requisition's project is always the user's active project (chosen at sign-in / in the header).
+  private readonly projectContext = inject(ProjectContextService);
   private readonly categoryService = inject(MaterialCategoryService);
   private readonly groupService = inject(MaterialGroupService);
   private readonly uomService = inject(UnitOfMeasurementService);
@@ -60,7 +61,6 @@ export class RequisitionFormService {
   readonly steps = REQUISITION_STEPS;
 
   // ── Reference data ──────────────────────────────────────────────────
-  readonly projects = signal<ProjectOption[]>([]);
   readonly wbsCodes = signal<WbsCostCode[]>([]);
   readonly wbsLoading = signal(false);
   readonly categories = signal<MaterialCategoryOption[]>([]);
@@ -137,20 +137,34 @@ export class RequisitionFormService {
   });
 
   /**
-   * The project the requisition is for. When editing a draft whose project has
-   * since closed it is not in the open list, so `loadedProject` stands in.
+   * The project the requisition is for — the active project for a new one, the
+   * saved one when editing (the API only returns requisitions of the active
+   * project). Shown read-only; there is no project choice on the form.
    */
   private readonly loadedProject = signal<ProjectOption | null>(null);
 
-  readonly allProjects = computed<ProjectOption[]>(() => {
-    const options = this.projects();
-    const own = this.loadedProject();
-    return own && !options.some((p) => p.id === own.id) ? [own, ...options] : options;
+  readonly selectedProject = computed(() => {
+    const p = this.loadedProject();
+    return p && p.id === this.projectIdValue() ? p : null;
   });
 
-  readonly selectedProject = computed(
-    () => this.allProjects().find((p) => p.id === this.projectIdValue()) ?? null,
-  );
+  /** A new requisition: take the active project, and its WBS. */
+  applyActiveProject(): void {
+    const p = this.projectContext.active();
+    if (!p) return;
+    this.loadedProject.set({
+      id: p.projectId,
+      code: p.projectCode,
+      projectName: p.projectName,
+      clientId: p.clientId ?? '',
+      clientCode: p.clientCode,
+      clientName: p.clientName,
+      status: p.projectStatus as ProjectOption['status'],
+      currencyCode: null,
+    });
+    this.header.get('projectId')!.setValue(p.projectId);
+    this.loadWbsCodes(p.projectId);
+  }
 
   readonly selectedWbs = computed(
     () => this.wbsCodes().find((w) => w.id === this.wbsIdValue()) ?? null,
@@ -353,21 +367,21 @@ export class RequisitionFormService {
     this.referenceLoading.set(true);
     this.referenceError.set(null);
 
+    if (!this.header.get('projectId')!.value) this.applyActiveProject();
+
     forkJoin({
-      projects: this.projectService.getActiveProjects(),
       categories: this.categoryService.getActiveMaterialCategories(),
       groups: this.groupService.getActiveMaterialGroups(),
       uoms: this.uomService.getActiveUnitsOfMeasurement(),
     }).subscribe({
       next: (res) => {
-        this.projects.set(res.projects.data ?? []);
         this.categories.set(res.categories.data ?? []);
         this.groups.set(res.groups.data ?? []);
         this.uoms.set(res.uoms.data ?? []);
         this.referenceLoading.set(false);
       },
       error: () => {
-        this.referenceError.set('Unable to load projects and material filters.');
+        this.referenceError.set('Unable to load the material filters.');
         this.referenceLoading.set(false);
       },
     });
@@ -411,13 +425,6 @@ export class RequisitionFormService {
         then?.();
       },
     });
-  }
-
-  /** The user picked a different project: the old WBS no longer applies. */
-  onProjectChanged(projectId: string): void {
-    this.header.get('wbsCostCodeId')!.setValue('');
-    this.header.get('wbsCostCodeId')!.markAsPristine();
-    this.loadWbsCodes(projectId || null);
   }
 
   // ── Documents ───────────────────────────────────────────────────────
@@ -773,6 +780,7 @@ export class RequisitionFormService {
     this.lockParticipants(false, false);
     this.wbsCodes.set([]);
     this.loadedProject.set(null);
+    this.applyActiveProject();
     this.documents.set([]);
     this.lineMap.set(new Map());
     this.pinnedIds.set([]);

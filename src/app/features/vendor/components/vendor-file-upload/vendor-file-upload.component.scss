@@ -62,7 +62,7 @@
     &:hover,
     &--active {
       border-color: var(--primary);
-      background: rgba(25, 118, 210, 0.04);
+      background: color-mix(in srgb, var(--primary) 4%, transparent);
       color: var(--primary);
     }
 

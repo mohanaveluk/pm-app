@@ -166,14 +166,15 @@
               <mat-label>Role *</mat-label>
               <mat-icon matPrefix>badge</mat-icon>
               <mat-select formControlName="role_guid">
-                @if (roles.length === 0) {
-                  <mat-option disabled>No roles available</mat-option>
+                @if (roles().length === 0) {
+                  <mat-option disabled>No {{ roleTypeLabel() }} roles available</mat-option>
                 }
-                @for (r of roles; track r.guid) {
+                @for (r of roles(); track r.guid) {
                   <mat-option [value]="r.guid">{{ r.name }}</mat-option>
                 }
               </mat-select>
               @if (err('role_guid')) { <mat-error>{{ err('role_guid') }}</mat-error> }
+              @else { <mat-hint>Showing {{ roleTypeLabel() }} roles — set by the account type above</mat-hint> }
             </mat-form-field>
           </div>
 

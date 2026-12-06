@@ -143,7 +143,7 @@
   background: var(--surface, #fff);
   border-radius: 14px;
   border: 1px solid #e2eaf4;
-  box-shadow: 0 2px 12px rgba(15,76,129,.06);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--primary) 6%, transparent);
   padding: 28px 28px 20px;
   margin-bottom: 20px;
 
@@ -248,7 +248,7 @@ mat-divider { margin: 0 !important; border-color: #e8eef4 !important; }
   cursor: pointer;
   transition: border-color .15s, background .15s;
 
-  &:hover, &--active { border-color: var(--primary, #0F4C81); background: rgba(15,76,129,.04); color: var(--primary, #0F4C81); }
+  &:hover, &--active { border-color: var(--primary, #0F4C81); background: color-mix(in srgb, var(--primary) 4%, transparent); color: var(--primary, #0F4C81); }
   &:focus-visible { outline: 2px solid var(--primary, #0F4C81); outline-offset: 2px; }
   mat-icon { font-size: 36px; width: 36px; height: 36px; }
   &__title { font-weight: 600; margin: 6px 0 2px; }

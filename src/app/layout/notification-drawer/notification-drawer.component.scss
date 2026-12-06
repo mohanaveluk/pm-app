@@ -23,7 +23,7 @@
 .notif-drawer__count {
   padding: 1px 8px;
   border-radius: 999px;
-  background: rgba(25, 118, 210, 0.12);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
   color: var(--primary);
   font-size: 0.72rem;
   font-weight: 700;
@@ -52,7 +52,7 @@
   color: #5a7a9e;
 
   &--active {
-    background: rgba(25, 118, 210, 0.1);
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
     color: var(--primary);
   }
 }

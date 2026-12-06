@@ -59,6 +59,147 @@ html.dark-theme {
   --ease:     .25s cubic-bezier(.4,0,.2,1);
 }
 
+// ── User preferences (PreferencesService puts these classes on <html>) ──────
+// Navigation colours: the sidebar and header read only these variables, so a
+// preset is one block here — never colours inside components, never a picker.
+:root {
+  --nav-bg:        var(--card);
+  --nav-fg:        var(--mat-sys-on-surface);
+  --nav-muted:     #5a7a9e;
+  --nav-hover:     rgba(25, 118, 210, 0.08);
+  --nav-active-bg: rgba(25, 118, 210, 0.12);
+  --nav-active-fg: var(--primary);
+  --nav-border:    var(--border);
+  --header-bg:     var(--card);
+  --header-fg:     var(--mat-sys-on-surface);
+}
+
+@mixin nav-preset($bg, $header: null) {
+  --nav-bg: #{$bg};
+  --nav-fg: #ffffff;
+  --nav-muted: rgba(255, 255, 255, 0.74);
+  --nav-hover: rgba(255, 255, 255, 0.10);
+  --nav-active-bg: rgba(255, 255, 255, 0.18);
+  --nav-active-fg: #ffffff;
+  --nav-border: transparent;
+  @if $header {
+    // Header colour of the preset in light mode; dark mode keeps the dark surface.
+    &:not(.dark-theme) { --header-bg: #{$header}; --header-fg: #0f172a; }
+  }
+}
+
+// The theme's accent across the whole application, not only the navigation:
+// buttons, links, tabs, checkboxes, focused fields, selected items, page
+// headers and the page background all read the Material system colours (or
+// --primary / --body-bg, which point at them), so overriding these recolours
+// every page. Light and dark mode get their own shades of the same colour.
+@mixin app-accent($c) {
+  --mat-sys-primary: #{$c};
+  --mat-sys-on-primary: #ffffff;
+  --mat-sys-primary-container: color-mix(in srgb, #{$c} 14%, #ffffff);
+  --mat-sys-on-primary-container: color-mix(in srgb, #{$c} 82%, #000000);
+  --mat-sys-secondary-container: color-mix(in srgb, #{$c} 12%, #ffffff);
+  --mat-sys-on-secondary-container: color-mix(in srgb, #{$c} 82%, #000000);
+  --mat-sys-inverse-primary: color-mix(in srgb, #{$c} 45%, #ffffff);
+  --mat-sys-surface-tint: #{$c};
+  --accent-soft: color-mix(in srgb, #{$c} 10%, #ffffff);
+  --accent-strong: color-mix(in srgb, #{$c} 80%, #000000);
+  // Neutral surfaces (cards, dialogs, menus, fields) lose the default blue cast.
+  --mat-sys-surface: color-mix(in srgb, #{$c} 2%, #ffffff);
+  --mat-sys-surface-container-lowest: #ffffff;
+  --mat-sys-surface-container-low: color-mix(in srgb, #{$c} 3%, #fbfbfc);
+  --mat-sys-surface-container: color-mix(in srgb, #{$c} 5%, #f4f5f7);
+  --mat-sys-surface-container-high: color-mix(in srgb, #{$c} 7%, #eceef1);
+  --mat-sys-surface-container-highest: color-mix(in srgb, #{$c} 9%, #e5e7eb);
+  --mat-sys-surface-variant: color-mix(in srgb, #{$c} 9%, #e5e7eb);
+  --body-bg: color-mix(in srgb, #{$c} 4%, #ffffff);
+  --hero-bg: linear-gradient(135deg, color-mix(in srgb, #{$c} 70%, #000000) 0%, #{$c} 100%);
+
+  &.dark-theme {
+    --mat-sys-primary: color-mix(in srgb, #{$c} 45%, #ffffff);
+    --mat-sys-on-primary: color-mix(in srgb, #{$c} 55%, #000000);
+    --mat-sys-primary-container: color-mix(in srgb, #{$c} 60%, #000000);
+    --mat-sys-on-primary-container: color-mix(in srgb, #{$c} 18%, #ffffff);
+    --mat-sys-secondary-container: color-mix(in srgb, #{$c} 45%, #111318);
+    --mat-sys-on-secondary-container: color-mix(in srgb, #{$c} 18%, #ffffff);
+    --mat-sys-inverse-primary: #{$c};
+    --accent-soft: color-mix(in srgb, #{$c} 30%, #111318);
+    --accent-strong: color-mix(in srgb, #{$c} 30%, #ffffff);
+    --mat-sys-surface: color-mix(in srgb, #{$c} 4%, #111318);
+    --mat-sys-surface-container-lowest: color-mix(in srgb, #{$c} 3%, #0c0e12);
+    --mat-sys-surface-container-low: color-mix(in srgb, #{$c} 5%, #191b20);
+    --mat-sys-surface-container: color-mix(in srgb, #{$c} 6%, #1d2024);
+    --mat-sys-surface-container-high: color-mix(in srgb, #{$c} 7%, #282a2f);
+    --mat-sys-surface-container-highest: color-mix(in srgb, #{$c} 8%, #33353a);
+    --mat-sys-surface-variant: color-mix(in srgb, #{$c} 8%, #33353a);
+    --body-bg: color-mix(in srgb, #{$c} 6%, #111318);
+  }
+}
+
+// One theme = navigation + header + the application accent.
+@mixin app-theme($nav, $accent, $header) {
+  @include nav-preset($nav, $header);
+  @include app-accent($accent);
+}
+
+// Default (no class): the original blue — --accent-* match the Material palette.
+:root {
+  --accent-soft: #e3f2fd;
+  --accent-strong: #0d47a1;
+  --hero-bg: linear-gradient(135deg, #0F4C81 0%, #1565C0 100%); // page banners (white text)
+}
+html.dark-theme {
+  --accent-soft: #1b2a3d;
+  --accent-strong: #a5c8ff;
+}
+
+//                              navigation  accent    header
+html.nav-theme-classic-navy { @include app-theme(#0F2747, #1D4E89, #FFFFFF); }
+html.nav-theme-royal-blue   { @include app-theme(#1E40AF, #1E40AF, #FFFFFF); }
+html.nav-theme-ocean-blue   { @include app-theme(#075985, #0369A1, #F8FAFC); }
+html.nav-theme-slate        { @include app-theme(#334155, #475569, #FFFFFF); }
+html.nav-theme-emerald      { @include app-theme(#065F46, #047857, #FFFFFF); }
+html.nav-theme-burgundy     { @include app-theme(#800020, #9B1B30, #FFFFFF); }
+html.nav-theme-charcoal     { @include app-theme(#27272A, #3F3F46, #FFFFFF); }
+html.nav-theme-indigo       { @include app-theme(#3730A3, #4338CA, #FFFFFF); }
+
+// Font size (the app sizes text in rem).
+html.font-small { font-size: 14px; }
+html.font-medium { font-size: 16px; }
+html.font-large { font-size: 18px; }
+
+// Table density — every Material table.
+html.density-compact {
+  .mat-mdc-row, .mat-mdc-header-row { height: 40px; }
+  .mat-mdc-cell, .mat-mdc-header-cell { padding-top: 4px; padding-bottom: 4px; }
+}
+html.density-spacious {
+  .mat-mdc-row, .mat-mdc-header-row { height: 64px; }
+  .mat-mdc-cell, .mat-mdc-header-cell { padding-top: 12px; padding-bottom: 12px; }
+}
+
+// Reduced motion — the user's choice, as well as the operating system's.
+html.reduced-motion *, html.reduced-motion *::before, html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+// High contrast: stronger text, borders and focus.
+html.high-contrast {
+  --border: #000000;
+  --nav-muted: currentColor;
+  body { color: #000000; }
+  a { text-decoration: underline; }
+  :focus-visible { outline: 3px solid #000000 !important; outline-offset: 2px; }
+  &.dark-theme {
+    --border: #ffffff;
+    body { color: #ffffff; }
+    :focus-visible { outline-color: #ffffff !important; }
+  }
+}
+
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{

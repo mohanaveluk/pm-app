@@ -1,0 +1,221 @@
+<div class="pf-page">
+  <header class="pf-header">
+    <div class="pf-header__title">
+      <div class="pf-header__icon"><mat-icon>tune</mat-icon></div>
+      <div>
+        <h1>Preferences</h1>
+        <p>Personalize how the application looks and behaves for you. Changes preview immediately.</p>
+      </div>
+    </div>
+    <div class="pf-header__actions">
+      <mat-slide-toggle [checked]="autoSave()" (change)="setAutoSave($event.checked)"
+        matTooltip="Saves changes on this page automatically. Business transactions are never auto-submitted.">Auto save</mat-slide-toggle>
+      @if (autoSave()) {
+        <span class="pf-autosave pf-autosave--{{ prefs.autoSaveState() }}" aria-live="polite">
+          @switch (prefs.autoSaveState()) {
+            @case ('saving') { <mat-spinner diameter="14" /> Saving… }
+            @case ('saved') { <mat-icon>cloud_done</mat-icon> Saved }
+            @case ('failed') { <mat-icon>cloud_off</mat-icon> Not saved — try again }
+            @default { <mat-icon>cloud_queue</mat-icon> Changes save automatically }
+          }
+        </span>
+      }
+    </div>
+  </header>
+
+  <mat-tab-group class="pf-tabs" mat-stretch-tabs="false" animationDuration="150ms">
+    <!-- Appearance -->
+    <mat-tab label="Appearance">
+      <ng-template mat-tab-label><mat-icon class="pf-tab-icon">palette</mat-icon> Appearance</ng-template>
+      <section class="pf-section">
+        <h2>Application theme</h2>
+        <p class="pf-help">Light, dark, or follow your device setting.</p>
+        <mat-button-toggle-group [value]="draft().applicationTheme" (change)="set('applicationTheme', $event.value)" aria-label="Application theme">
+          <mat-button-toggle value="light"><mat-icon>light_mode</mat-icon> Light</mat-button-toggle>
+          <mat-button-toggle value="dark"><mat-icon>dark_mode</mat-icon> Dark</mat-button-toggle>
+          <mat-button-toggle value="system"><mat-icon>contrast</mat-icon> System</mat-button-toggle>
+        </mat-button-toggle-group>
+      </section>
+      <section class="pf-section">
+        <h2>Table density</h2>
+        <p class="pf-help">Row spacing in lists and tables.</p>
+        <mat-button-toggle-group [value]="draft().tableDensity" (change)="set('tableDensity', $event.value)" aria-label="Table density">
+          <mat-button-toggle value="compact">Compact</mat-button-toggle>
+          <mat-button-toggle value="comfortable">Comfortable</mat-button-toggle>
+          <mat-button-toggle value="spacious">Spacious</mat-button-toggle>
+        </mat-button-toggle-group>
+      </section>
+      <section class="pf-section">
+        <h2>Auto save</h2>
+        <p class="pf-help">
+          When on, changes on this Preferences page are saved automatically about a second after you make them.
+          Auto save applies only to Preferences — RFQs, requisitions, approvals and other business transactions are always saved or submitted with their own buttons.
+        </p>
+      </section>
+    </mat-tab>
+
+    <!-- Theme colours -->
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="pf-tab-icon">format_color_fill</mat-icon> Theme Colors</ng-template>
+      <section class="pf-section">
+        <h2>Color theme</h2>
+        <p class="pf-help">Choose one of the approved themes. It colors the side navigation and the whole application — buttons, links, tabs, selections, page banners and the page background — in light and dark mode.</p>
+        <div class="pf-theme-layout">
+          <div class="pf-themes" role="radiogroup" aria-label="Color theme">
+            @for (t of themes; track t.id) {
+              <button type="button" class="pf-theme" role="radio" [attr.aria-checked]="draft().navigationTheme === t.id"
+                [class.pf-theme--on]="draft().navigationTheme === t.id" (click)="set('navigationTheme', t.id)">
+                <span class="pf-theme__swatch">
+                  <span class="pf-theme__nav" [style.background]="t.navBackground"></span>
+                  <span class="pf-theme__head" [style.background]="t.headerBackground"><span class="pf-theme__accent" [style.background]="t.accent"></span></span>
+                </span>
+                <span class="pf-theme__name">{{ t.name }}</span>
+                <span class="pf-theme__hex">{{ t.navBackground }}</span>
+                @if (draft().navigationTheme === t.id) { <mat-icon class="pf-theme__check">check_circle</mat-icon> }
+              </button>
+            }
+          </div>
+          <figure class="pf-preview" aria-label="Preview">
+            <figcaption>Preview — {{ selectedTheme().name }}</figcaption>
+            <div class="pf-preview__frame">
+              <div class="pf-preview__nav" [style.background]="selectedTheme().navBackground" [style.color]="selectedTheme().navText">
+                <div class="pf-preview__brand">PM</div>
+                <div class="pf-preview__item pf-preview__item--on"><mat-icon>dashboard</mat-icon> Dashboard</div>
+                <div class="pf-preview__item"><mat-icon>folder_open</mat-icon> Projects</div>
+                <div class="pf-preview__item"><mat-icon>request_quote</mat-icon> RFQs</div>
+                <div class="pf-preview__item"><mat-icon>tune</mat-icon> Preferences</div>
+              </div>
+              <div class="pf-preview__main">
+                <div class="pf-preview__header" [style.background]="selectedTheme().headerBackground"><span></span><mat-icon>account_circle</mat-icon></div>
+                <div class="pf-preview__body" [style.background]="'color-mix(in srgb, ' + selectedTheme().accent + ' 5%, #ffffff)'">
+                  <div class="pf-preview__banner" [style.background]="selectedTheme().accent"></div>
+                  <span></span><span class="short"></span>
+                  <div class="pf-preview__actions">
+                    <span class="pf-preview__btn" [style.background]="selectedTheme().accent"></span>
+                    <span class="pf-preview__link" [style.background]="selectedTheme().accent"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+    </mat-tab>
+
+    <!-- General -->
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="pf-tab-icon">settings</mat-icon> General</ng-template>
+      <section class="pf-section pf-form-grid">
+        <mat-form-field appearance="outline">
+          <mat-label>Language</mat-label>
+          <mat-select [value]="draft().language" (selectionChange)="set('language', $event.value)">
+            <mat-option value="en">English</mat-option>
+          </mat-select>
+          <mat-hint>More languages will be added.</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Time zone</mat-label>
+          <mat-select [value]="draft().timeZone" (selectionChange)="set('timeZone', $event.value)">
+            @for (z of timeZones; track z) { <mat-option [value]="z">{{ z }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Date format</mat-label>
+          <mat-select [value]="draft().dateFormat" (selectionChange)="set('dateFormat', $event.value)">
+            @for (f of dateFormats; track f) { <mat-option [value]="f">{{ f }} &nbsp;<span class="pf-sample">({{ formatSample(f) }})</span></mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Time format</mat-label>
+          <mat-select [value]="draft().timeFormat" (selectionChange)="set('timeFormat', $event.value)">
+            <mat-option value="12h">12-hour ({{ sampleDate | date: 'h:mm a' }})</mat-option>
+            <mat-option value="24h">24-hour ({{ sampleDate | date: 'HH:mm' }})</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Default landing page</mat-label>
+          <mat-select [value]="draft().defaultLandingPage" (selectionChange)="set('defaultLandingPage', $event.value)">
+            <mat-option value="dashboard">Dashboard</mat-option>
+            <mat-option value="projects">Projects</mat-option>
+            <mat-option value="my-projects">My Projects</mat-option>
+          </mat-select>
+          <mat-hint>Where you land after signing in.</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Default page size</mat-label>
+          <mat-select [value]="draft().defaultPageSize" (selectionChange)="set('defaultPageSize', $event.value)">
+            @for (s of pageSizes; track s) { <mat-option [value]="s">{{ s }} rows</mat-option> }
+          </mat-select>
+          <mat-hint>Rows per page in supporting lists.</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Sidebar behavior</mat-label>
+          <mat-select [value]="draft().sidebarBehavior" (selectionChange)="set('sidebarBehavior', $event.value)">
+            <mat-option value="remember">Remember last state</mat-option>
+            <mat-option value="expanded">Always start expanded</mat-option>
+            <mat-option value="collapsed">Always start collapsed</mat-option>
+          </mat-select>
+          <mat-hint>Applies the next time you sign in.</mat-hint>
+        </mat-form-field>
+      </section>
+    </mat-tab>
+
+    <!-- Notifications -->
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="pf-tab-icon">notifications</mat-icon> Notifications</ng-template>
+      <section class="pf-section">
+        <div class="pf-callout"><mat-icon>verified_user</mat-icon>
+          <span>Security emails (activation, password reset and change) and mandatory procurement emails are always sent, whatever you choose here.</span>
+        </div>
+        <ul class="pf-switches">
+          @for (o of notificationOptions; track o.key) {
+            <li>
+              <div><div class="pf-switch-label">{{ o.label }}</div><div class="pf-help">{{ o.hint }}</div></div>
+              <mat-slide-toggle [checked]="!!draft()[o.key]" (change)="set(o.key, $event.checked)" [attr.aria-label]="o.label" />
+            </li>
+          }
+        </ul>
+      </section>
+    </mat-tab>
+
+    <!-- Accessibility -->
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="pf-tab-icon">accessibility_new</mat-icon> Accessibility</ng-template>
+      <section class="pf-section">
+        <h2>Font size</h2>
+        <mat-button-toggle-group [value]="draft().fontSize" (change)="set('fontSize', $event.value)" aria-label="Font size">
+          <mat-button-toggle value="small"><span class="pf-a pf-a--s">A</span> Small</mat-button-toggle>
+          <mat-button-toggle value="medium"><span class="pf-a">A</span> Medium</mat-button-toggle>
+          <mat-button-toggle value="large"><span class="pf-a pf-a--l">A</span> Large</mat-button-toggle>
+        </mat-button-toggle-group>
+      </section>
+      <section class="pf-section">
+        <ul class="pf-switches">
+          <li>
+            <div><div class="pf-switch-label">Reduced motion</div><div class="pf-help">Minimize animations and transitions.</div></div>
+            <mat-slide-toggle [checked]="draft().reducedMotion" (change)="set('reducedMotion', $event.checked)" aria-label="Reduced motion" />
+          </li>
+          <li>
+            <div><div class="pf-switch-label">High contrast</div><div class="pf-help">Stronger text and border contrast.</div></div>
+            <mat-slide-toggle [checked]="draft().highContrast" (change)="set('highContrast', $event.checked)" aria-label="High contrast" />
+          </li>
+        </ul>
+      </section>
+    </mat-tab>
+  </mat-tab-group>
+
+  <footer class="pf-footer">
+    <div class="pf-footer__meta">
+      @if (prefs.updatedAt(); as at) { Last saved {{ at | date: 'medium' }} } @else { Using the default preferences }
+    </div>
+    <div class="pf-footer__actions">
+      <button mat-stroked-button type="button" (click)="resetToDefault()" [disabled]="saving()"><mat-icon>restart_alt</mat-icon> Reset to default</button>
+      @if (!autoSave()) {
+        <button mat-stroked-button type="button" (click)="discard()" [disabled]="!dirty() || saving()">Discard changes</button>
+        <button mat-flat-button color="primary" type="button" (click)="save()" [disabled]="!dirty() || saving()">
+          <mat-icon>{{ saving() ? 'hourglass_top' : 'save' }}</mat-icon> {{ saving() ? 'Saving…' : 'Save preferences' }}
+        </button>
+      }
+    </div>
+  </footer>
+</div>

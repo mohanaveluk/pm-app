@@ -1,0 +1,19 @@
+// Shares the User–Project Mapping master's styles (upm-*); only what is new here.
+.boa-avatar--external {
+  background: #fff3e0;
+  color: #b45309;
+}
+
+.boa-quorum {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--success); }
+
+  &--short {
+    color: var(--warning);
+    mat-icon { color: var(--warning); }
+  }
+}

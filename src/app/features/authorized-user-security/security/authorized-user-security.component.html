@@ -1,0 +1,57 @@
+<div class="sec-page">
+  <header class="sec-header">
+    <div class="sec-header__icon"><mat-icon>shield_person</mat-icon></div>
+    <div>
+      <h1>Account Security</h1>
+      <p>Your authorized bid opener account and password.</p>
+    </div>
+  </header>
+
+  @if (loadError()) {
+    <div class="sec-alert" role="alert"><mat-icon>error_outline</mat-icon> {{ loadError() }}</div>
+  }
+
+  <div class="sec-grid">
+    <section class="sec-card" aria-labelledby="acc-title">
+      <h2 id="acc-title"><mat-icon>badge</mat-icon> Account information</h2>
+      @if (profile(); as p) {
+        <dl class="sec-facts">
+          <div><dt>Full name</dt><dd>{{ p.fullName }}</dd></div>
+          <div><dt>Email</dt><dd>{{ p.email }}</dd></div>
+          <div><dt>Organization</dt><dd>{{ p.organization || '—' }}</dd></div>
+          <div><dt>Designation</dt><dd>{{ p.designation || '—' }}</dd></div>
+          <div><dt>Country</dt><dd>{{ p.country || '—' }}</dd></div>
+          <div><dt>User type</dt><dd>External authorized user</dd></div>
+          <div><dt>Account status</dt><dd><span class="sec-status sec-status--{{ p.accountStatus.toLowerCase() }}">{{ statusLabels[p.accountStatus] }}</span></dd></div>
+          <div><dt>Activated</dt><dd>{{ p.activatedAt ? (p.activatedAt | date: 'medium') : '—' }}</dd></div>
+          <div><dt>Password last changed</dt><dd>{{ p.passwordChangedAt ? (p.passwordChangedAt | date: 'medium') : '—' }}</dd></div>
+        </dl>
+        <p class="sec-note"><mat-icon>info</mat-icon> To correct these details, contact the administrator who authorized you.</p>
+      } @else if (!loadError()) {
+        <div class="sec-loading"><mat-spinner diameter="28" /></div>
+      }
+    </section>
+
+    <section class="sec-card" aria-labelledby="pw-title">
+      <h2 id="pw-title"><mat-icon>password</mat-icon> Change password</h2>
+      @if (error()) { <div class="sec-alert" role="alert"><mat-icon>error_outline</mat-icon> {{ error() }}</div> }
+      <form [formGroup]="pwForm" (ngSubmit)="changePassword()" novalidate>
+        <mat-form-field appearance="outline" class="sec-field">
+          <mat-label>Current password</mat-label>
+          <input matInput [type]="showCurrent() ? 'text' : 'password'" [formControl]="current" autocomplete="current-password" maxlength="128" />
+          <button mat-icon-button matSuffix type="button" (click)="showCurrent.set(!showCurrent())" [attr.aria-label]="showCurrent() ? 'Hide password' : 'Show password'">
+            <mat-icon>{{ showCurrent() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+          @if (current.invalid && current.touched) { <mat-error>Enter your current password</mat-error> }
+        </mat-form-field>
+        <app-password-fields [form]="form" />
+        <div class="sec-actions">
+          <button mat-flat-button color="primary" type="submit" [disabled]="submitting()">
+            <mat-icon>{{ submitting() ? 'hourglass_top' : 'lock' }}</mat-icon> {{ submitting() ? 'Changing…' : 'Change password' }}
+          </button>
+        </div>
+        <p class="sec-note"><mat-icon>logout</mat-icon> After the change, all your sessions are signed out and you sign in again. You cannot reuse your last 5 passwords.</p>
+      </form>
+    </section>
+  </div>
+</div>

@@ -16,7 +16,7 @@ import { RequisitionFormService } from '../../services/requisition-form.service'
  * Step 1 — Header: short description, project, WBS, dates and references.
  * (Supporting documents and the reviewers / approvers have steps of their own.)
  *
- * Picking a project shows its client; picking a WBS shows the area,
+ * The project is the active project (read only, with its client); picking a WBS shows the area,
  * system, discipline, department, work package and activities it carries. All
  * of that is read from the master data and never typed here.
  */
@@ -36,23 +36,11 @@ export class RequisitionHeaderStepComponent {
 
   protected readonly today = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
 
-  protected readonly projectSearch = signal('');
   protected readonly wbsSearch = signal('');
 
   protected get header(): FormGroup {
     return this.form.header;
   }
-
-  protected readonly visibleProjects = computed(() => {
-    const term = this.projectSearch().trim().toLowerCase();
-    const all = this.form.allProjects();
-    return term
-      ? all.filter((p) =>
-          p.code.toLowerCase().includes(term)
-          || p.projectName.toLowerCase().includes(term)
-          || (p.clientName ?? '').toLowerCase().includes(term))
-      : all;
-  });
 
   protected readonly visibleWbs = computed(() => {
     const term = this.wbsSearch().trim().toLowerCase();
@@ -74,7 +62,7 @@ export class RequisitionHeaderStepComponent {
     if (!control || !control.touched || !control.errors) return '';
     if (control.errors['required']) {
       switch (controlName) {
-        case 'projectId': return 'Select a project';
+        case 'projectId': return 'Select a project first (header)';
         case 'wbsCostCodeId': return 'Select a WBS';
         case 'requiredOnSiteDate': return 'Required on site date is required';
         default: return 'This field is required';
@@ -83,9 +71,5 @@ export class RequisitionHeaderStepComponent {
     if (control.errors['matDatepickerMin']) return 'The date cannot be in the past';
     if (control.errors['maxlength']) return `Maximum ${control.errors['maxlength'].requiredLength} characters`;
     return '';
-  }
-
-  protected onProjectSelected(projectId: string): void {
-    this.form.onProjectChanged(projectId);
   }
 }

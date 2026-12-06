@@ -1,0 +1,38 @@
+// Shares the User–Project Mapping master's styles (upm-*); bid-opening specifics only.
+.bo-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+  margin-left: 8px;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  &--warn { color: var(--warning, #b45309); }
+}
+
+.bo-stage { min-width: 220px; }
+
+.bo-count {
+  font-weight: 600;
+  &--done { color: var(--success, #2e7d32); }
+}
+
+.bo-stage-chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--body-bg, #f1f5f9);
+  color: var(--text-secondary, #475569);
+
+  &--PENDING { background: #fff7ed; color: #b45309; }
+  &--IN_PROGRESS { background: var(--accent-soft, #e3f2fd); color: var(--accent-strong, #0d47a1); }
+  &--OPENED { background: #e8f5e9; color: #2e7d32; }
+}
+
+:host-context(html.dark-theme) {
+  .bo-stage-chip--PENDING { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #fbbf24; }
+  .bo-stage-chip--OPENED { background: color-mix(in srgb, #22c55e 20%, transparent); color: #86efac; }
+}

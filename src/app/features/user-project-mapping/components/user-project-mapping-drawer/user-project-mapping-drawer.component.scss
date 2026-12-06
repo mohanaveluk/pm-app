@@ -174,8 +174,8 @@
     transition: background var(--ease);
 
     &:last-child { border-bottom: 0; }
-    &:hover { background: rgba(25, 118, 210, 0.05); }
-    &--selected { background: rgba(25, 118, 210, 0.08); }
+    &:hover { background: color-mix(in srgb, var(--primary) 5%, transparent); }
+    &--selected { background: color-mix(in srgb, var(--primary) 8%, transparent); }
     &--stale .upd__user-name { color: #8a9bb0; }
   }
 

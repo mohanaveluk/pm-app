@@ -57,16 +57,14 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/v1/auth/resend-verification`, { email });
   }
 
-  passwordResetRequest(email: string): Observable<any> {
-    return this.http.post(`${this.baseUrl}/v1/auth/forgot-password`, { email });
+  /** Forgot password: emails a single-use reset link (same answer whether or not the account exists). */
+  passwordResetRequest(email: string): Observable<{ data: { message: string } }> {
+    return this.http.post<{ data: { message: string } }>(`${this.baseUrl}/v1/auth/password-reset/request`, { email });
   }
 
-  verifyResetCode(email: string, code: string): Observable<any> {
-    return this.http.post(`${this.baseUrl}/v1/auth/verify-reset-code`, { email, code });
-  }
-
-  updatePassword(data: { email: string; resetToken: string; password: string }): Observable<any> {
-    return this.http.post(`${this.baseUrl}/v1/auth/update-password`, data);
+  /** Sets the new password with the token from a reset / set-password link. */
+  resetPasswordWithLink(token: string, password: string, confirmPassword: string): Observable<{ data: { message: string } }> {
+    return this.http.post<{ data: { message: string } }>(`${this.baseUrl}/v1/auth/password-reset/reset`, { token, password, confirmPassword });
   }
 
   updatePasswordLegacy(data: { currentPassword: string; newPassword: string }): Observable<any> {
@@ -144,9 +142,9 @@ export class ApiService {
   }
 
   /**
-   * POST /auth/:uguid/reset-password — admin resets a user's forgotten password to the
-   * default temporary one and the user is emailed. `emailSent` is false when the
-   * reset succeeded but the notification could not be delivered.
+   * POST /auth/:uguid/reset-password — admin resets a user's forgotten password: the current password stops
+   * working, sessions end and the user is emailed a single-use set-password link. `emailSent` is false when the
+   * reset succeeded but the email could not be delivered.
    */
   adminResetUserPassword(uguid: string): Observable<{ message: string; emailSent: boolean }> {
     return this.http.post<{ message: string; emailSent: boolean }>(

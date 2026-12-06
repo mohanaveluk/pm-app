@@ -43,7 +43,7 @@
 
   &--on {
     border-color: var(--primary);
-    background: rgba(25, 118, 210, 0.06);
+    background: color-mix(in srgb, var(--primary) 6%, transparent);
     mat-icon { color: var(--primary); }
   }
 }
@@ -72,11 +72,11 @@
   cursor: pointer;
 
   &:last-child { border-bottom: 0; }
-  &:hover { background: rgba(25, 118, 210, 0.04); }
+  &:hover { background: color-mix(in srgb, var(--primary) 4%, transparent); }
   &:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 
   &--on {
-    background: rgba(25, 118, 210, 0.08);
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
     .imp__radio { border-color: var(--primary); box-shadow: inset 0 0 0 4px var(--card); background: var(--primary); }
   }
 }

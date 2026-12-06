@@ -6,7 +6,6 @@ import { Router } from '@angular/router';
 import { Subject, lastValueFrom, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -25,37 +24,13 @@ import { PERMISSIONS } from '../../../core/rbac/permissions.const';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { RfqService } from '../services/rfq.service';
 import {
-  RFQ_STATUS_HINTS, RFQ_STATUS_LABELS, RfqGroupBy, RfqGroupSummary, RfqListItem, RfqSortField, RfqStatus, rfqStatusLabel,
+  RFQ_STATUS_HINTS, RFQ_STATUS_LABELS, RfqListItem, RfqSortField, RfqStatus, rfqStatusLabel,
 } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
 
 // One row per RFQ (its latest revision). No vendor or requisition column: an RFQ has several of each.
-const COLUMNS = ['rfqNumber', 'revisionNo', 'subject', 'project', 'bidClosingDate', 'vendors', 'items', 'status', 'createdAt', 'actions'];
-
-export type RfqViewMode = 'list' | RfqGroupBy;
-const VIEW_KEY = 'pm.rfq-list.view';
-
-/** A project heading row of the grouped table. */
-export interface RfqGroupRow {
-  group: true;
-  key: string | null;
-  code: string | null;
-  name: string;
-  total: number;
-  open: number;
-}
-
-export type RfqTableRow = RfqListItem | RfqGroupRow;
-const isGroup = (row: RfqTableRow): row is RfqGroupRow => (row as RfqGroupRow).group === true;
-
-function loadView(): RfqViewMode {
-  try {
-    const v = localStorage.getItem(VIEW_KEY);
-    return v === 'project' ? v : 'list';
-  } catch {
-    return 'list';
-  }
-}
+// No project column either: the list holds the active project's RFQs only (chosen in the header).
+const COLUMNS = ['rfqNumber', 'revisionNo', 'subject', 'bidClosingDate', 'vendors', 'items', 'status', 'createdAt', 'actions'];
 
 /**
  * Requests for Quotation: one row per RFQ, showing its latest revision. The
@@ -65,7 +40,7 @@ function loadView(): RfqViewMode {
   selector: 'app-rfq-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule,
+    DatePipe, MatButtonModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule,
     MatPaginatorModule, MatSelectModule, MatSortModule, MatTableModule, MatToolbarModule, MatTooltipModule,
   ],
   templateUrl: './rfq-list.component.html',
@@ -83,41 +58,8 @@ export class RfqListComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly PERMISSIONS = PERMISSIONS;
-  protected readonly viewMode = signal<RfqViewMode>(loadView());
-  /** The grouped-by column is in the heading, so the rows leave it out. */
-  protected readonly columns = computed(() => {
-    const mode = this.viewMode();
-    return COLUMNS.filter((c) => !(mode === 'project' && c === 'project'));
-  });
-  protected readonly groups = signal<RfqGroupSummary[]>([]);
-  protected readonly isGroupRow = (_: number, row: RfqTableRow): boolean => isGroup(row);
-  protected readonly trackRow = (_: number, row: RfqTableRow): string => (isGroup(row) ? 'group:' + (row.key ?? 'none') : row.id);
-
-  /** The page's rows with a heading before each project (grouped view). */
-  protected readonly tableRows = computed<RfqTableRow[]>(() => {
-    const mode = this.viewMode();
-    const rows = this.rows();
-    if (mode === 'list') return rows;
-    const totals = new Map(this.groups().map((g) => [g.key, g]));
-    const out: RfqTableRow[] = [];
-    let current: string | null | undefined;
-    for (const r of rows) {
-      const key = r.projectId;
-      if (key !== current || !out.length) {
-        current = key;
-        const t = totals.get(key ?? null);
-        out.push({
-          group: true, key: key ?? null,
-          code: r.projectCode,
-          name: r.projectName ?? '—',
-          total: t?.total ?? 0, open: t?.open ?? 0,
-        });
-      }
-      out.push(r);
-    }
-    return out;
-  });
-  protected readonly groupCount = computed(() => this.tableRows().filter(isGroup).length);
+  protected readonly columns = COLUMNS;
+  protected readonly trackRow = (_: number, row: RfqListItem): string => row.id;
   protected readonly statusOptions = (Object.keys(RFQ_STATUS_LABELS) as RfqStatus[]).map((value) => ({
     value, label: RFQ_STATUS_LABELS[value], hint: RFQ_STATUS_HINTS[value],
   }));
@@ -152,12 +94,10 @@ export class RfqListComponent {
           sortOrder: this.sortDirection() === 'asc' ? 'ASC' : 'DESC',
           search: this.search() || undefined,
           status: this.status() ?? undefined,
-          groupBy: this.viewMode() === 'list' ? undefined : this.viewMode() as RfqGroupBy,
         }).pipe(
           tap((res) => {
             this.rows.set(res.data?.items ?? []);
             this.total.set(res.data?.total ?? 0);
-            this.groups.set(res.data?.groups ?? []);
             this.loading.set(false);
           }),
           catchError((err: HttpErrorResponse) => {
@@ -184,14 +124,6 @@ export class RfqListComponent {
   }
 
   protected refresh(): void { this.reload$.next(); }
-
-  protected setViewMode(mode: RfqViewMode): void {
-    if (mode === this.viewMode()) return;
-    this.viewMode.set(mode);
-    try { localStorage.setItem(VIEW_KEY, mode); } catch { /* the choice is just not remembered */ }
-    this.page.set(0);
-    this.reload$.next();
-  }
 
   protected onSearch(event: Event): void { this.search$.next((event.target as HTMLInputElement).value.trim()); }
 

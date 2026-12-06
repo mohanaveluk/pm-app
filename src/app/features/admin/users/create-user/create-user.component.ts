@@ -17,19 +17,20 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { ApiService } from '../../../../services/api.service';
 import { AuthService } from '../../../../services';
+import { RoleService } from '../../../role-master/services/role.service';
+import { RoleType } from '../../../role-master/models/role.model';
 import { trigger, style, animate, transition } from '@angular/animations';
 
-interface RoleOption  { guid: string; name: string; }
+interface RoleOption  { guid: string; name: string; roleType: RoleType; }
 interface UserOption  { uguid: string; fullName: string; email: string; }
 
 type FormMode = 'create' | 'edit';
 
 /**
- * Role an external (vendor-side) account is given. The vendor module grants its
- * create/view/edit endpoints to 'ExternalUser'; the plain 'User' role is only a
- * fallback for organisations that have not got that role.
+ * Role preselected for an external (vendor-side) account when there is a choice:
+ * the vendor module grants its create/view/edit endpoints to 'ExternalUser'.
  */
-const EXTERNAL_ROLE_NAMES = ['ExternalUser', 'User'];
+const PREFERRED_EXTERNAL_ROLE = 'ExternalUser';
 
 const WORK_DETAIL_FIELDS = ['position', 'location', 'reportTo', 'worksWith', 'projectsWorkedOn'] as const;
 
@@ -79,6 +80,7 @@ const PROJECTS_PLACEHOLDER = [
 export class CreateUserComponent implements OnInit {
   private readonly fb     = inject(FormBuilder);
   private readonly api    = inject(ApiService);
+  private readonly roleService = inject(RoleService);
   private readonly auth   = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route  = inject(ActivatedRoute);
@@ -107,7 +109,14 @@ export class CreateUserComponent implements OnInit {
     : 'Add a team member to your organisation');
   readonly submitLabel = computed(() => this.isEdit() ? 'Save Changes' : 'Create User');
 
-  roles:    RoleOption[] = [];
+  /** Every active role of the organization (system + its own), both types. */
+  private readonly allRoles = signal<RoleOption[]>([]);
+  /** The role dropdown: only the roles of the account type (internal or external). */
+  readonly roles = computed(() => {
+    const type: RoleType = this.isExternal() ? 'EXTERNAL' : 'INTERNAL';
+    return this.allRoles().filter((r) => r.roleType === type);
+  });
+  readonly roleTypeLabel = computed(() => (this.isExternal() ? 'external' : 'internal'));
   orgUsers: UserOption[] = [];
 
   readonly positions     = POSITIONS;
@@ -120,8 +129,9 @@ export class CreateUserComponent implements OnInit {
     firstName:        ['', [Validators.required, Validators.minLength(2)]],
     lastName:         ['', [Validators.required, Validators.minLength(2)]],
     email:            ['', [Validators.required, Validators.email]],
-    password:         ['Welcome@123', [Validators.required, Validators.minLength(10),
-                            Validators.pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/)]],
+    // No pre-filled or shared password: the administrator sets a unique one (same rule as the API).
+    password:         ['', [Validators.required, Validators.minLength(10),
+                            Validators.pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/)]],
     mobile:           ['', [Validators.pattern(/^\+?[\d\s\-()]{7,20}$/)]],
     dob:              [null as Date | null],
     role_guid:        ['', Validators.required],
@@ -160,14 +170,18 @@ export class CreateUserComponent implements OnInit {
   private async loadMeta(): Promise<void> {
     this.initLoading.set(true);
     try {
-      const [rolesRaw, usersRaw] = await Promise.all([
-        this.api.getRoles().toPromise(),
+      const [rolesRes, usersRaw] = await Promise.all([
+        this.roleService.getRoleOptions().toPromise(),
         this.api.getOrgUsers().toPromise(),
       ]);
 
-      this.roles = (rolesRaw ?? [])
-        .filter(r => r.is_active)
-        .map(r => ({ guid: r.guid, name: r.name }));
+      // Active roles only (GET /roles/options); the dropdown shows the account type's.
+      this.allRoles.set((rolesRes?.data ?? []).map((r) => ({ guid: r.guid, name: r.name, roleType: r.roleType })));
+
+      // ?type=external (e.g. from Bid Opening Authorizers): start as an external account.
+      if (!this.isEdit() && this.route.snapshot.queryParamMap?.get('type') === 'external') {
+        this.form.controls.isExternal.setValue(true);
+      }
 
       // Get the logged-in user's organizationId to filter users to the same org
       const me = this.auth.user();
@@ -223,6 +237,7 @@ export class CreateUserComponent implements OnInit {
         projectsWorkedOn: splitList(u.projectsWorkedOn),
       }, { emitEvent: false });
       this.isExternal.set(u.is_internal === 0);
+      this.dropRoleOfOtherType();
     } catch {
       this.serverError.set('Unable to load this user\'s details. Please try again.');
     }
@@ -235,12 +250,14 @@ export class CreateUserComponent implements OnInit {
   private onAccountTypeChange(external: boolean): void {
     this.isExternal.set(external);
     const role = this.form.controls.role_guid;
+    // A role of the other type no longer fits the account.
+    this.dropRoleOfOtherType();
 
     if (external) {
       for (const field of WORK_DETAIL_FIELDS) {
         this.form.get(field)?.setValue(Array.isArray(this.form.get(field)?.value) ? [] : '');
       }
-      const guid = this.externalRoleGuid();
+      const guid = role.value ? null : this.externalRoleGuid();
       if (guid) {
         this.autoSelectedRole = guid;
         role.setValue(guid);
@@ -259,12 +276,21 @@ export class CreateUserComponent implements OnInit {
     return typeof single === 'string' ? single.trim() : '';
   }
 
+  /** ExternalUser when the organization has it, otherwise its only external role (no guess among several). */
   private externalRoleGuid(): string | null {
-    for (const name of EXTERNAL_ROLE_NAMES) {
-      const match = this.roles.find((r) => r.name === name);
-      if (match) return match.guid;
+    const external = this.allRoles().filter((r) => r.roleType === 'EXTERNAL');
+    return (external.find((r) => r.name === PREFERRED_EXTERNAL_ROLE) ?? (external.length === 1 ? external[0] : null))?.guid ?? null;
+  }
+
+  /** Clears the selected role when it is not of the account's type (it would be refused on save). */
+  private dropRoleOfOtherType(): void {
+    const role = this.form.controls.role_guid;
+    if (!role.value || !this.allRoles().length) return;
+    if (!this.roles().some((r) => r.guid === role.value)) {
+      role.setValue('');
+      role.markAsTouched();
+      if (this.autoSelectedRole) this.autoSelectedRole = null;
     }
-    return null;
   }
 
   // ── Password strength ─────────────────────────────────────────
@@ -376,7 +402,7 @@ export class CreateUserComponent implements OnInit {
     if (c.hasError('email'))      return 'Enter a valid email address';
     if (c.hasError('minlength'))  return `Minimum ${c.errors['minlength'].requiredLength} characters`;
     if (c.hasError('pattern'))    return field === 'password'
-      ? 'Must contain uppercase, lowercase and a number'
+      ? 'Must contain uppercase, lowercase, a number and a symbol'
       : 'Invalid format';
     return '';
   }

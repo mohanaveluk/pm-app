@@ -95,3 +95,6 @@
   .rw-subtitle { margin-top: 0; }
   p { margin: 4px 0; }
 }
+
+// Technical RFQ: no price columns.
+.vr-price-free .vr-pc { display: none; }

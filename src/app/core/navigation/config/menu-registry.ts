@@ -4,6 +4,14 @@ import { SUPER_ADMIN_MENU } from './super-admin-menu.config';
 import { ADMIN_MENU } from './admin-menu.config';
 import { MANAGER_MENU } from './manager-menu.config';
 import { USER_MENU } from './user-menu.config';
+import { PERMISSIONS } from '../../rbac/permissions.const';
+
+/** External authorized bid openers: the Bid Opening screen and their own account. */
+const BID_OPENER_MENU: MenuItem[] = [
+  { id: 'bid-opening', label: 'Bid Opening', icon: 'lock_open', route: '/bid-opening', order: 0, permission: PERMISSIONS.BID_OPENING_VIEW },
+  { id: 'authorized-user-security', label: 'Account Security', icon: 'shield_lock', route: '/authorized-user/security', order: 1, permission: PERMISSIONS.AUTHORIZED_USER_SECURITY },
+  { id: 'preferences', label: 'Preferences', icon: 'tune', route: '/preferences', order: 2, permission: PERMISSIONS.PREFERENCES_VIEW },
+];
 
 const MANAGER_ROLES: AppRole[] = [
   'DepartmentManager',
@@ -24,6 +32,7 @@ export const MENU_REGISTRY: Record<AppRole, MenuItem[]> = {
   QAManager: MANAGER_MENU,
   WarehouseManager: MANAGER_MENU,
   User: USER_MENU,
+  BidOpener: BID_OPENER_MENU,
 };
 
 export function isManagerRole(role: AppRole): boolean {

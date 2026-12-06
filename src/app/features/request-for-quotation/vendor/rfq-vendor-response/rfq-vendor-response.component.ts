@@ -132,6 +132,8 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly editable = computed(() => !!this.rfq()?.permissions?.canEditVendor);
   protected readonly myStatus = computed<RfqVendorStatus | null>(() => this.own()?.status ?? null);
   protected readonly currencyLabel = computed(() => this.quotedCurrency().trim() || 'quoted currency');
+  /** Technical RFQ: the vendor quotes no prices (the API refuses any). */
+  protected readonly priceFree = computed(() => this.rfq()?.ndaScope === 'TECHNICAL');
 
   // ── Price schedule ───────────────────────────────────────────────
 
@@ -223,11 +225,14 @@ export class RfqVendorResponseComponent implements OnInit {
     const own = rfq.responses[0] ?? null;
     this.own.set(own);
     const quotes = new Map((own?.quotes ?? []).map((q) => [q.rfqItemId, q]));
+    // A line the vendor has not decided on starts as Bid (they switch the ones they skip to Not to Bid).
+    // Only while they can edit: a read-only response shows what was actually sent.
+    const defaultBid: RfqBidStatus | null = rfq.permissions?.canEditVendor ? 'BID' : null;
     this.prices.set(rfq.items.slice().sort((a, b) => a.lineNumber - b.lineNumber).map((i) => {
       const q = quotes.get(i.id);
       return {
         id: i.id, lineNumber: i.lineNumber, mrNumber: i.mrNumber, itemCode: i.itemCode, description: i.description, uom: i.uom,
-        rfqQuantity: i.rfqQuantity, bidStatus: q?.bidStatus ?? null, unitPrice: q?.unitPrice ?? null, exchangeRate: q?.exchangeRate ?? null,
+        rfqQuantity: i.rfqQuantity, bidStatus: q?.bidStatus ?? defaultBid, unitPrice: q?.unitPrice ?? null, exchangeRate: q?.exchangeRate ?? null,
         deliveryDuration: q?.deliveryDuration ?? null, remarks: q?.remarks ?? null,
       };
     }));
@@ -336,11 +341,13 @@ export class RfqVendorResponseComponent implements OnInit {
       if (undecided) out.push(`Price Schedule: choose Bid or Not to Bid for ${undecided} line${undecided === 1 ? '' : 's'}.`);
       const bids = this.prices().filter((r) => r.bidStatus === 'BID');
       if (!bids.length && !undecided) out.push('Price Schedule: bid for at least one line — or decline the RFQ.');
-      const unpriced = bids.filter((r) => r.unitPrice == null).length;
-      if (unpriced) out.push(`Price Schedule: enter the unit price of ${unpriced} line${unpriced === 1 ? '' : 's'} you bid for.`);
-      if (bids.length && !this.quotedCurrency().trim()) out.push('Price Schedule: enter the quoted currency.');
+      if (!this.priceFree()) {
+        const unpriced = bids.filter((r) => r.unitPrice == null).length;
+        if (unpriced) out.push(`Price Schedule: enter the unit price of ${unpriced} line${unpriced === 1 ? '' : 's'} you bid for.`);
+        if (bids.length && !this.quotedCurrency().trim()) out.push('Price Schedule: enter the quoted currency.');
+      }
     }
-    this.otherCharges().forEach((c, i) => {
+    if (!this.priceFree()) this.otherCharges().forEach((c, i) => {
       if (!c.title.trim() || c.amount == null) out.push(`Other charge ${i + 1}: enter the title and the amount.`);
     });
     for (const c of this.checklist()) {
@@ -390,14 +397,14 @@ export class RfqVendorResponseComponent implements OnInit {
       justification: d.justification?.trim() || null,
     });
     const request: RfqVendorResponseRequest = {
-      quotedCurrency: this.quotedCurrency().trim().toUpperCase() || null,
+      quotedCurrency: this.priceFree() ? null : this.quotedCurrency().trim().toUpperCase() || null,
       items: this.prices().map((r) => ({
         id: r.id, bidStatus: r.bidStatus,
-        unitPrice: r.bidStatus === 'NOT_TO_BID' ? null : r.unitPrice,
-        exchangeRate: r.bidStatus === 'NOT_TO_BID' ? null : r.exchangeRate,
+        unitPrice: r.bidStatus === 'NOT_TO_BID' || this.priceFree() ? null : r.unitPrice,
+        exchangeRate: r.bidStatus === 'NOT_TO_BID' || this.priceFree() ? null : r.exchangeRate,
         deliveryDuration: r.deliveryDuration?.trim() || null, remarks: r.remarks?.trim() || null,
       })),
-      otherCharges: this.otherCharges().map((c) => ({ title: c.title.trim(), description: c.description?.trim() || null, amount: c.amount ?? 0 })),
+      otherCharges: this.priceFree() ? [] : this.otherCharges().map((c) => ({ title: c.title.trim(), description: c.description?.trim() || null, amount: c.amount ?? 0 })),
       checklist: this.checklist().map((c) => ({ key: c.key, provided: c.provided, reason: c.reason?.trim() || null })),
       compliances: this.compliances().map((c) => ({
         id: c.id, vendorResponse: c.vendorResponse?.trim() || null, compliant: c.compliant, remarks: c.remarks?.trim() || null,

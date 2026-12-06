@@ -1,0 +1,77 @@
+<h2 mat-dialog-title class="ah-title">
+  <mat-icon>manage_search</mat-icon>
+  Access History — RFQ {{ data.rfqNumber }}
+  @if (data.sealedBid) { <span class="ah-chip ah-chip--sealed"><mat-icon>lock</mat-icon> Sealed bid</span> }
+</h2>
+
+<mat-dialog-content>
+  <p class="ah-intro">Everyone who opened this RFQ (all revisions), downloaded it or took part in the bid opening, and whether it was a sealed bid and the prices were visible at that moment. Records cannot be changed or deleted.</p>
+
+  @if (summary(); as s) {
+    <div class="ah-stats" role="list">
+      <div class="ah-stat" role="listitem"><strong>{{ s.views }}</strong><span>Views</span></div>
+      <div class="ah-stat" role="listitem"><strong>{{ s.viewers }}</strong><span>People</span></div>
+      <div class="ah-stat" role="listitem"><strong>{{ s.sealedViews }}</strong><span>Views while sealed</span></div>
+      <div class="ah-stat" role="listitem" matTooltip="Views of a sealed bid with the prices visible (after release)"><strong>{{ s.priceViews }}</strong><span>Prices seen</span></div>
+      <div class="ah-stat" role="listitem"><strong>{{ s.downloads }}</strong><span>PDF downloads</span></div>
+      <div class="ah-stat" role="listitem" [class.ah-stat--warn]="s.refused > 0"><strong>{{ s.refused }}</strong><span>Refused</span></div>
+    </div>
+  }
+
+  <mat-button-toggle-group class="ah-filter" [value]="filter()" (change)="filter.set($event.value)" aria-label="Filter" hideSingleSelectionIndicator>
+    <mat-button-toggle value="all">All</mat-button-toggle>
+    <mat-button-toggle value="sealed">Sealed bid</mat-button-toggle>
+    <mat-button-toggle value="unsealed">Unsealed</mat-button-toggle>
+    <mat-button-toggle value="refused">Refused</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  @if (loading()) {
+    <div class="ah-state"><mat-spinner diameter="28" /></div>
+  } @else if (error(); as e) {
+    <div class="ah-state ah-state--error"><mat-icon>error_outline</mat-icon> {{ e }}
+      <button mat-button type="button" (click)="load()">Retry</button></div>
+  } @else {
+    <div class="ah-scroll">
+      <table class="pl-grid-table ah-table" aria-label="RFQ access history">
+        <thead>
+          <tr>
+            <th>When</th><th>Who</th><th>User type</th><th>Action</th><th>Rev</th><th>Bid</th><th>Prices</th><th>IP address</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visibleRows(); track r.id) {
+            <tr [class.ah-row--refused]="!r.accessGranted">
+              <td class="ah-nowrap">{{ r.accessedAt | date: 'medium' }}</td>
+              <td>{{ r.userEmail || '—' }}</td>
+              <td>{{ userTypeLabel(r.userType) }}</td>
+              <td>
+                {{ eventLabel(r.eventType) }}
+                @if (!r.accessGranted && r.denialReason) { <div class="ah-reason">{{ r.denialReason }}</div> }
+              </td>
+              <td>{{ r.revisionNo ?? '—' }}</td>
+              <td>
+                @if (r.sealedBid === true) { <span class="ah-chip ah-chip--sealed"><mat-icon>lock</mat-icon> Sealed{{ r.bidOpeningStatus ? ' · ' + r.bidOpeningStatus.toLowerCase() : '' }}</span> }
+                @else if (r.sealedBid === false) { <span class="ah-chip">Unsealed</span> }
+                @else { — }
+              </td>
+              <td>
+                @if (r.pricesVisible === true) { <span class="ah-yes">Visible</span> }
+                @else if (r.pricesVisible === false) { <span class="ah-no">Restricted</span> }
+                @else { — }
+              </td>
+              <td class="ah-mono">{{ r.ipAddress || '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="ah-empty">{{ rows().length ? 'Nothing matches this filter on this page.' : 'No access recorded yet.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <mat-paginator [length]="total()" [pageIndex]="page()" [pageSize]="pageSize()" [pageSizeOptions]="[20, 50, 100, 200]"
+      (page)="onPage($event)" showFirstLastButtons aria-label="Access history pages" />
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close type="button">Close</button>
+</mat-dialog-actions>

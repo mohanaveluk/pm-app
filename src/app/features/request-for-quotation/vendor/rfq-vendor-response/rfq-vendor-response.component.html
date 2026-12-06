@@ -168,14 +168,20 @@
       <mat-tab>
         <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Price Schedule</ng-template>
         <section class="rw-section">
+          @if (docsOf('MATERIAL_LIST').length) {
+            <!-- Budgetary RFQ quoted from an uploaded material list (Excel / PDF). -->
+            <ng-container [ngTemplateOutlet]="docList" [ngTemplateOutletContext]="{ docs: docsOf('MATERIAL_LIST'), title: 'Material List' }" />
+          }
           <div class="rw-bar">
+            @if (!priceFree()) {
             <mat-form-field appearance="outline" class="rw-currency" subscriptSizing="dynamic">
               <mat-label>Quoted currency</mat-label>
               <input matInput maxlength="3" [readonly]="!edit" [value]="quotedCurrency()" placeholder="e.g. AED"
                 [class.vr-input-error]="attempted() && submitAttempted() && !quotedCurrency().trim()"
                 (input)="quotedCurrency.set(valueOf($event).toUpperCase())" />
             </mat-form-field>
-            @if (edit) {
+            }
+            @if (edit && !priceFree()) {
               <mat-form-field appearance="outline" class="rw-currency" subscriptSizing="dynamic">
                 <mat-label>Exchange rate for all lines</mat-label>
                 <input matInput type="number" min="0" step="any" (change)="applyRateToAll(valueOf($event))"
@@ -196,9 +202,12 @@
             Bid only for the materials you can supply. Mark the others <strong>Not to Bid</strong> — they need no price and are left out of your totals.
             A unit price of 0 means you offer that material free of charge, not that you do not bid.
           </p>
+          @if (priceFree()) {
+            <p class="rw-muted rw-small vr-bidnote"><mat-icon>lock</mat-icon> <span><strong>Technical RFQ</strong> — pricing is not allowed. Choose Bid or Not to Bid per line and give delivery and remarks only.</span></p>
+          }
 
           <div class="rg-scroll">
-            <table class="pl-grid-table rg-table rw-schedule" aria-label="Price schedule">
+            <table class="pl-grid-table rg-table rw-schedule" [class.vr-price-free]="priceFree()" aria-label="Price schedule">
               <thead>
                 <tr>
                   <th class="rg-sr">Item No.</th>
@@ -207,10 +216,10 @@
                   <th>UOM</th>
                   <th>RFQ Qty</th>
                   <th class="vr-bidcol">Bid</th>
-                  <th class="rw-vcol">Unit Price ({{ currencyLabel() }})</th>
-                  <th class="rw-vcol">Total Price ({{ currencyLabel() }})</th>
-                  <th class="rw-vcol">Exchange Rate</th>
-                  <th class="rw-vcol">Total Price (USD)</th>
+                  <th class="rw-vcol vr-pc">Unit Price ({{ currencyLabel() }})</th>
+                  <th class="rw-vcol vr-pc">Total Price ({{ currencyLabel() }})</th>
+                  <th class="rw-vcol vr-pc">Exchange Rate</th>
+                  <th class="rw-vcol vr-pc">Total Price (USD)</th>
                   <th class="rw-vcol">Delivery (Duration)</th>
                   <th class="rw-vcol" style="min-width: 160px">Remarks</th>
                 </tr>
@@ -240,26 +249,26 @@
                       }
                     </td>
                     @if (edit && !nb) {
-                      <td class="rw-vcol rw-price">
+                      <td class="rw-vcol rw-price vr-pc">
                         <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="row.unitPrice ?? ''"
                           [class.rg-input--error]="attempted() && submitAttempted() && row.bidStatus === 'BID' && row.unitPrice == null"
                           (input)="setPrice(row.id, { unitPrice: numberOf($event) })" [attr.aria-label]="'Unit price ' + (i + 1)" />
                       </td>
-                      <td class="rw-vcol rg-num">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
-                      <td class="rw-vcol rw-price">
+                      <td class="rw-vcol rg-num vr-pc">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rw-price vr-pc">
                         <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="row.exchangeRate ?? ''"
                           (input)="setPrice(row.id, { exchangeRate: numberOf($event) })" [attr.aria-label]="'Exchange rate ' + (i + 1)" />
                       </td>
-                      <td class="rw-vcol rg-num">{{ row.usd != null ? (row.usd | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rg-num vr-pc">{{ row.usd != null ? (row.usd | number: '1.2-4') : '—' }}</td>
                       <td class="rw-vcol">
                         <input type="text" class="rg-input" maxlength="100" [value]="row.deliveryDuration ?? ''" placeholder="e.g. 6 weeks"
                           (input)="setPrice(row.id, { deliveryDuration: valueOf($event) })" [attr.aria-label]="'Delivery ' + (i + 1)" />
                       </td>
                     } @else {
-                      <td class="rw-vcol rg-num">{{ !nb && row.unitPrice != null ? (row.unitPrice | number: '1.2-4') : '—' }}</td>
-                      <td class="rw-vcol rg-num">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
-                      <td class="rw-vcol rg-num">{{ !nb && row.exchangeRate != null ? (row.exchangeRate | number: '1.0-6') : '—' }}</td>
-                      <td class="rw-vcol rg-num">{{ row.usd != null ? (row.usd | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rg-num vr-pc">{{ !nb && row.unitPrice != null ? (row.unitPrice | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rg-num vr-pc">{{ row.total != null ? (row.total | number: '1.2-4') : '—' }}</td>
+                      <td class="rw-vcol rg-num vr-pc">{{ !nb && row.exchangeRate != null ? (row.exchangeRate | number: '1.0-6') : '—' }}</td>
+                      <td class="rw-vcol rg-num vr-pc">{{ row.usd != null ? (row.usd | number: '1.2-4') : '—' }}</td>
                       <td class="rw-vcol">{{ !nb ? (row.deliveryDuration || '—') : '—' }}</td>
                     }
                     <td class="rw-vcol">
@@ -273,7 +282,7 @@
                   <tr><td class="rg-empty" colspan="12"><span>No items.</span></td></tr>
                 }
               </tbody>
-              @if (priceRows().length) {
+              @if (priceRows().length && !priceFree()) {
                 <tfoot>
                   <tr class="rw-total">
                     <td colspan="7" class="rg-num">Bid lines total</td>
@@ -287,6 +296,7 @@
             </table>
           </div>
 
+          @if (!priceFree()) {
           <h4 class="rw-subtitle">Other Charges</h4>
           <div class="rg-scroll">
             <table class="pl-grid-table rg-table rw-charges" aria-label="Other charges">
@@ -346,6 +356,7 @@
             <div class="rg-bar">
               <button mat-stroked-button color="primary" type="button" (click)="addCharge()"><mat-icon>add</mat-icon> Add charge</button>
             </div>
+          }
           }
         </section>
       </mat-tab>
@@ -415,55 +426,7 @@
         </section>
       </mat-tab>
 
-      <!-- 9. Checklist (vendor) -->
-      <mat-tab>
-        <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Checklist</ng-template>
-        <section class="rw-section">
-          <div class="rw-bar">
-            <span class="rw-muted">Tick what your offer includes. A "No" needs the reason.</span>
-            <span class="rw-spacer"></span>
-            <span class="rw-pill rw-pill--info">{{ progress().checklist }} of {{ progress().checklistTotal }} answered</span>
-          </div>
-          @for (group of [{ title: 'Technical offer must include', rows: checklistTechnical() }, { title: 'Commercial offer must include', rows: checklistCommercial() }]; track group.title) {
-            <h4 class="rw-subtitle">{{ group.title }}</h4>
-            <div class="rg-scroll">
-              <table class="pl-grid-table rg-table" [attr.aria-label]="group.title">
-                <thead><tr><th class="rg-sr">#</th><th style="width: 34%">Item</th><th class="rw-yn">Included</th><th>Reason (if No)</th></tr></thead>
-                <tbody>
-                  @for (c of group.rows; track c.key; let i = $index) {
-                    @let reasonMissing = attempted() && c.provided === false && !c.reason?.trim();
-                    <tr>
-                      <td class="rg-sr">{{ i + 1 }}</td>
-                      <td>{{ c.label }}</td>
-                      <td class="rw-yn">
-                        @if (edit) {
-                          <mat-radio-group [value]="c.provided" (change)="setChecklist(c.key, { provided: $event.value })"
-                            [class.rw-yn--error]="answerMissing(c.provided)" [attr.aria-label]="c.label + ' included'">
-                            <mat-radio-button [value]="true">Yes</mat-radio-button>
-                            <mat-radio-button [value]="false">No</mat-radio-button>
-                          </mat-radio-group>
-                        } @else if (c.provided === true) { <span class="rg-yes"><mat-icon>check_circle</mat-icon> Yes</span> }
-                        @else if (c.provided === false) { <span class="rg-no"><mat-icon>cancel</mat-icon> No</span> }
-                        @else { <span class="rg-awaiting">Not answered</span> }
-                      </td>
-                      <td>
-                        @if (edit) {
-                          <input type="text" class="rg-input" maxlength="2000" [value]="c.reason ?? ''" [class.rg-input--error]="reasonMissing"
-                            [placeholder]="c.provided === false ? 'Why is it not included?' : ''"
-                            (input)="setChecklist(c.key, { reason: valueOf($event) })" [attr.aria-label]="c.label + ' reason'" />
-                          @if (reasonMissing) { <div class="rg-error">Give the reason it is not included</div> }
-                        } @else { <span class="rg-pre">{{ c.reason || '—' }}</span> }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-        </section>
-      </mat-tab>
-
-      <!-- 10. Compliance (vendor answers) -->
+      <!-- 9. Compliance (vendor answers) -->
       <mat-tab>
         <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Compliance</ng-template>
         <section class="rw-section">
@@ -519,7 +482,7 @@
         </section>
       </mat-tab>
 
-      <!-- 11. Deviation (vendor) -->
+      <!-- 10. Deviation (vendor) -->
       <mat-tab>
         <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Deviation</ng-template>
         <section class="rw-section">
@@ -531,15 +494,65 @@
         </section>
       </mat-tab>
 
+      <!-- 11. Checklist (vendor) — just before Review & Submit -->
+      <mat-tab>
+        <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Checklist</ng-template>
+        <section class="rw-section">
+          <div class="rw-bar">
+            <span class="rw-muted">Tick what your offer includes. A "No" needs the reason.</span>
+            <span class="rw-spacer"></span>
+            <span class="rw-pill rw-pill--info">{{ progress().checklist }} of {{ progress().checklistTotal }} answered</span>
+          </div>
+          @for (group of [{ title: 'Technical offer must include', rows: checklistTechnical() }, { title: 'Commercial offer must include', rows: checklistCommercial() }]; track group.title) {
+            <h4 class="rw-subtitle">{{ group.title }}</h4>
+            <div class="rg-scroll">
+              <table class="pl-grid-table rg-table" [attr.aria-label]="group.title">
+                <thead><tr><th class="rg-sr">#</th><th style="width: 34%">Item</th><th class="rw-yn">Included</th><th>Reason (if No)</th></tr></thead>
+                <tbody>
+                  @for (c of group.rows; track c.key; let i = $index) {
+                    @let reasonMissing = attempted() && c.provided === false && !c.reason?.trim();
+                    <tr>
+                      <td class="rg-sr">{{ i + 1 }}</td>
+                      <td>{{ c.label }}</td>
+                      <td class="rw-yn">
+                        @if (edit) {
+                          <mat-radio-group [value]="c.provided" (change)="setChecklist(c.key, { provided: $event.value })"
+                            [class.rw-yn--error]="answerMissing(c.provided)" [attr.aria-label]="c.label + ' included'">
+                            <mat-radio-button [value]="true">Yes</mat-radio-button>
+                            <mat-radio-button [value]="false">No</mat-radio-button>
+                          </mat-radio-group>
+                        } @else if (c.provided === true) { <span class="rg-yes"><mat-icon>check_circle</mat-icon> Yes</span> }
+                        @else if (c.provided === false) { <span class="rg-no"><mat-icon>cancel</mat-icon> No</span> }
+                        @else { <span class="rg-awaiting">Not answered</span> }
+                      </td>
+                      <td>
+                        @if (edit) {
+                          <input type="text" class="rg-input" maxlength="2000" [value]="c.reason ?? ''" [class.rg-input--error]="reasonMissing"
+                            [placeholder]="c.provided === false ? 'Why is it not included?' : ''"
+                            (input)="setChecklist(c.key, { reason: valueOf($event) })" [attr.aria-label]="c.label + ' reason'" />
+                          @if (reasonMissing) { <div class="rg-error">Give the reason it is not included</div> }
+                        } @else { <span class="rg-pre">{{ c.reason || '—' }}</span> }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      </mat-tab>
+
       <!-- 12. Review & Submit -->
       <mat-tab [label]="edit ? 'Review & Submit' : 'Summary'">
         <section class="rw-section">
           @let p = progress();
           <dl class="rw-facts">
-            <div><dt>Quoted currency</dt><dd>{{ quotedCurrency() || '—' }}</dd></div>
+            @if (!priceFree()) { <div><dt>Quoted currency</dt><dd>{{ quotedCurrency() || '—' }}</dd></div> }
             <div><dt>Lines</dt><dd>{{ p.bid }} bid · {{ p.notToBid }} not to bid · {{ p.items - p.decided }} to decide</dd></div>
-            <div><dt>Quotation total (bid lines + charges)</dt><dd>{{ totals().grand | number: '1.2-4' }} {{ quotedCurrency() }}</dd></div>
-            <div><dt>Total (USD)</dt><dd>{{ totals().usd | number: '1.2-4' }}</dd></div>
+            @if (!priceFree()) {
+              <div><dt>Quotation total (bid lines + charges)</dt><dd>{{ totals().grand | number: '1.2-4' }} {{ quotedCurrency() }}</dd></div>
+              <div><dt>Total (USD)</dt><dd>{{ totals().usd | number: '1.2-4' }}</dd></div>
+            }
             <div><dt>Qualification documents</dt><dd>{{ p.documents }} included</dd></div>
             <div><dt>Checklist</dt><dd>{{ p.checklist }} of {{ p.checklistTotal }} answered</dd></div>
             <div><dt>Compliance</dt><dd>{{ p.compliance }} of {{ p.complianceTotal }} answered</dd></div>

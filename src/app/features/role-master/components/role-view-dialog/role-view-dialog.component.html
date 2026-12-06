@@ -1,0 +1,70 @@
+<h2 mat-dialog-title class="dlg-title">
+  <mat-icon>visibility</mat-icon>
+  Role Details
+</h2>
+
+<mat-dialog-content class="dlg-content">
+  <div class="dlg-header">
+    <div>
+      <div class="dlg-code">{{ role.code || '—' }}@if (role.isSystem) { · Built-in }</div>
+      <div class="dlg-name">{{ role.name }}</div>
+    </div>
+    <mat-chip [class]="role.isActive ? 'status-chip status-chip--active' : 'status-chip status-chip--inactive'">
+      <span class="status-chip__dot" aria-hidden="true"></span>
+      {{ role.isActive ? 'Active' : 'Inactive' }}
+    </mat-chip>
+  </div>
+
+  <mat-divider />
+
+  <dl class="dlg-fields">
+    <div class="dlg-field">
+      <dt>Role Type</dt>
+      <dd>{{ typeLabel(role.roleType) }} <span class="dlg-muted">— for {{ role.roleType === 'EXTERNAL' ? 'vendor-side (external) users' : 'your own staff' }}</span></dd>
+    </div>
+    <div class="dlg-field">
+      <dt>Users with this role</dt>
+      <dd>{{ role.userCount }}</dd>
+    </div>
+    @if (role.isSystem) {
+      <div class="dlg-field dlg-field--full">
+        <dt>Built-in role</dt>
+        <dd>The application's permissions use its name, so its name, type and status are fixed and it cannot be deleted. Its description and remarks can change.</dd>
+      </div>
+    }
+    <div class="dlg-field dlg-field--full">
+      <dt>Description</dt>
+      <dd>{{ role.description || '—' }}</dd>
+    </div>
+    <div class="dlg-field dlg-field--full">
+      <dt>Remarks</dt>
+      <dd>{{ role.remarks || '—' }}</dd>
+    </div>
+  </dl>
+
+  <mat-divider />
+
+  <h3 class="dlg-section__title">Audit Information</h3>
+  <dl class="dlg-fields">
+    <div class="dlg-field">
+      <dt>Created By</dt>
+      <dd>{{ role.createdBy || '—' }}</dd>
+    </div>
+    <div class="dlg-field">
+      <dt>Created Date</dt>
+      <dd>{{ role.createdAt ? (role.createdAt | date: 'medium') : '—' }}</dd>
+    </div>
+    <div class="dlg-field">
+      <dt>Updated By</dt>
+      <dd>{{ role.updatedBy || '—' }}</dd>
+    </div>
+    <div class="dlg-field">
+      <dt>Updated Date</dt>
+      <dd>{{ role.updatedAt ? (role.updatedAt | date: 'medium') : '—' }}</dd>
+    </div>
+  </dl>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-raised-button color="primary" mat-dialog-close>Close</button>
+</mat-dialog-actions>

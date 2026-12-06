@@ -23,6 +23,10 @@ export const EXTERNAL_ALLOWED_PERMISSIONS: readonly string[] = [
   PERMISSIONS.PROFILE_VIEW,
   // Requests for Quotation issued to the vendor: the menu entry, acknowledge and respond.
   PERMISSIONS.RFQ_RESPOND,
+  // External authorized bid openers: the Bid Opening screen, their own account (password) and preferences.
+  PERMISSIONS.BID_OPENING_VIEW,
+  PERMISSIONS.AUTHORIZED_USER_SECURITY,
+  PERMISSIONS.PREFERENCES_VIEW,
 ];
 
 export const INTERNAL_ONLY_PERMISSIONS: readonly string[] = [

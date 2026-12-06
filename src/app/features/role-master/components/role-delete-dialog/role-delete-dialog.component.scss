@@ -1,0 +1,13 @@
+.dlg-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.dlg-note {
+  color: #5a7a9e;
+  font-size: 0.85rem;
+}
+
+.dlg-note--warn { color: #8a5a00; }
