@@ -3,12 +3,14 @@ import { signal } from '@angular/core';
 import { PermissionService } from './permission.service';
 import { AuthService } from '../../services';
 import { AppRole } from '../../models/role.model';
+import { externalPermissions } from './external-access.config';
+import { PERMISSIONS } from './permissions.const';
 
 function setup(role: AppRole, external = false) {
   TestBed.configureTestingModule({
     providers: [
       PermissionService,
-      { provide: AuthService, useValue: { role: signal(role), isExternal: signal(external) } },
+      { provide: AuthService, useValue: { role: signal(role), isExternal: signal(external), isVendor: signal(external) } },
     ],
   });
   return TestBed.inject(PermissionService);
@@ -81,5 +83,21 @@ describe('PermissionService', () => {
     expect(vendor.hasPermission('material-requisitions.review')).toBe(false);
     expect(vendor.hasPermission('material-requisitions.approve')).toBe(false);
     expect(vendor.hasPermission('profile.view')).toBe(true);
+  });
+});
+
+describe('externalPermissions', () => {
+  const granted = [PERMISSIONS.BID_OPENING_VIEW, PERMISSIONS.AUTHORIZED_USER_SECURITY, PERMISSIONS.RFQ_RESPOND];
+
+  it('keeps Bid Opening away from vendors', () => {
+    const vendor = externalPermissions(granted, true);
+    expect(vendor).not.toContain(PERMISSIONS.BID_OPENING_VIEW);
+    expect(vendor).not.toContain(PERMISSIONS.AUTHORIZED_USER_SECURITY);
+  });
+
+  it('gives Bid Opening to other external accounts (Client, BidOpener) that can be named bid openers', () => {
+    const opener = externalPermissions(granted, false);
+    expect(opener).toContain(PERMISSIONS.BID_OPENING_VIEW);
+    expect(opener).toContain(PERMISSIONS.AUTHORIZED_USER_SECURITY);
   });
 });

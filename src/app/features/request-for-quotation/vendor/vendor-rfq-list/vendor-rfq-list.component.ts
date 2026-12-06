@@ -139,7 +139,7 @@ export class VendorRfqListComponent {
     switch (open ? row.myStatus : null) {
       case 'ISSUED': return { label: 'Acknowledge', icon: 'task_alt', primary: true };
       case 'ACKNOWLEDGED': return { label: 'Respond', icon: 'edit_note', primary: true };
-      case 'RESPONDED': return { label: 'View / Update', icon: 'visibility', primary: false };
+      case 'RESPONDED': return { label: 'View', icon: 'visibility', primary: false };
       default: return { label: 'View', icon: 'visibility', primary: false };
     }
   }

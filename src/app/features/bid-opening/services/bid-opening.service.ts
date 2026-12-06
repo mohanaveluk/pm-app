@@ -23,23 +23,23 @@ export class BidOpeningService {
     return this.http.get<ApiEnvelope<BidOpeningDetail>>(`${this.baseUrl}/${rfqId}`);
   }
 
-  authorize(rfqId: string, password: string): Observable<ApiEnvelope<BidOpeningDetail>> {
-    return this.http.post<ApiEnvelope<BidOpeningDetail>>(`${this.baseUrl}/${rfqId}/authorize`, { password });
+  /** Authorize with the sign-in password; vendorIds: the submissions to open (the first authorizer's choice). */
+  authorize(rfqId: string, password: string, vendorIds: string[]): Observable<ApiEnvelope<BidOpeningDetail>> {
+    return this.http.post<ApiEnvelope<BidOpeningDetail>>(`${this.baseUrl}/${rfqId}/authorize`, { password, vendorIds });
   }
 
+  /** Validate User status. */
   passwordStatus(): Observable<ApiEnvelope<BidPasswordStatus>> {
     return this.http.get<ApiEnvelope<BidPasswordStatus>>(`${this.baseUrl}/password`);
   }
 
+  /** Validate User: email a one-time code to the signed-in user. */
   requestOtp(): Observable<ApiEnvelope<{ maskedEmail: string; expiresInSeconds: number; resendAfterSeconds: number }>> {
     return this.http.post<ApiEnvelope<{ maskedEmail: string; expiresInSeconds: number; resendAfterSeconds: number }>>(`${this.baseUrl}/password/request-otp`, {});
   }
 
-  verifyOtp(code: string): Observable<ApiEnvelope<{ resetTicket: string; expiresInSeconds: number }>> {
-    return this.http.post<ApiEnvelope<{ resetTicket: string; expiresInSeconds: number }>>(`${this.baseUrl}/password/verify-otp`, { code });
-  }
-
-  setPassword(resetTicket: string, newPassword: string): Observable<ApiEnvelope<BidPasswordStatus>> {
-    return this.http.post<ApiEnvelope<BidPasswordStatus>>(`${this.baseUrl}/password`, { resetTicket, newPassword });
+  /** Validate User: verify the code — validated for good. */
+  verifyOtp(code: string): Observable<ApiEnvelope<BidPasswordStatus>> {
+    return this.http.post<ApiEnvelope<BidPasswordStatus>>(`${this.baseUrl}/password/verify-otp`, { code });
   }
 }

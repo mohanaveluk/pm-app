@@ -44,9 +44,20 @@ export const INTERNAL_ONLY_PERMISSIONS: readonly string[] = [
   PERMISSIONS.RFQ_MANAGE,
 ];
 
+/**
+ * Never for a vendor account (ExternalUser / Vendor role): a vendor does not
+ * open bids, so it never sees the Bid Opening menu or screen. Other external
+ * accounts that can be named authorized bid openers (Client, BidOpener…) keep them.
+ */
+export const NOT_FOR_VENDORS_PERMISSIONS: readonly string[] = [
+  PERMISSIONS.BID_OPENING_VIEW,
+  PERMISSIONS.AUTHORIZED_USER_SECURITY,
+];
+
 /** An external account's permissions: what its role and the vendor features grant, limited by the lists above. */
-export function externalPermissions(granted: readonly string[]): string[] {
+export function externalPermissions(granted: readonly string[], isVendor = false): string[] {
   return [...new Set(granted)].filter(
-    (p) => EXTERNAL_ALLOWED_PERMISSIONS.includes(p) && !INTERNAL_ONLY_PERMISSIONS.includes(p),
+    (p) => EXTERNAL_ALLOWED_PERMISSIONS.includes(p) && !INTERNAL_ONLY_PERMISSIONS.includes(p)
+      && !(isVendor && NOT_FOR_VENDORS_PERMISSIONS.includes(p)),
   );
 }

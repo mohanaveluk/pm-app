@@ -15,6 +15,8 @@ export interface User {
   organizationId: string;
   /** A vendor account (is_internal = 0 / ExternalUser): it sees only the vendor screens. */
   isExternal?: boolean;
+  /** A vendor account itself (role ExternalUser / Vendor) — unlike other external accounts such as Client or BidOpener. */
+  isVendor?: boolean;
 }
 
 export interface UserToken {

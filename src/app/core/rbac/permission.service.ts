@@ -14,7 +14,7 @@ export class PermissionService {
     if (!this.auth.isExternal()) return base;
     // Vendor accounts: always their RFQ screens (and menu entry, even before any RFQ is issued to
     // them) — then only what external-access.config.ts allows (everything else is internal-only).
-    return externalPermissions([...base, PERMISSIONS.RFQ_RESPOND]);
+    return externalPermissions([...base, PERMISSIONS.RFQ_RESPOND], this.auth.isVendor());
   });
 
   /** A vendor account (limited by external-access.config.ts). */

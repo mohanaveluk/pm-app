@@ -8,20 +8,27 @@
 } @else if (preview()!.activities.length === 0) {
   <p class="perm-preview__empty">This Service Group has no activities configured yet — no permissions will be granted.</p>
 } @else {
-  <div class="perm-preview">
-    <div class="perm-preview__title">
-      <mat-icon>shield</mat-icon>
-      {{ preview()!.serviceGroupName }}
-    </div>
+  <!-- One panel for the whole preview: collapsed by default so it does not push the form down. -->
+  <mat-expansion-panel class="perm-preview" [expanded]="expanded()" (opened)="open.set(true)" (closed)="open.set(false)">
+    <mat-expansion-panel-header>
+      <mat-panel-title class="perm-preview__title">
+        <mat-icon>shield</mat-icon>
+        {{ preview()!.serviceGroupName }}
+      </mat-panel-title>
+      <mat-panel-description class="perm-preview__summary">
+        {{ summary().activities }} {{ summary().activities === 1 ? 'activity' : 'activities' }} ·
+        {{ summary().permissions }} {{ summary().permissions === 1 ? 'permission' : 'permissions' }}
+        <span class="perm-preview__hint">{{ open() ? 'Hide' : 'Show' }}</span>
+      </mat-panel-description>
+    </mat-expansion-panel-header>
 
-    <mat-accordion class="perm-preview__accordion" multi>
+    <div class="perm-preview__list" role="list">
       @for (activity of preview()!.activities; track activity.activityName) {
-        <mat-expansion-panel [expanded]="true">
-          <mat-expansion-panel-header>
-            <mat-panel-title>{{ activity.activityName }}</mat-panel-title>
-            @if (activity.moduleGroup) { <mat-panel-description>{{ activity.moduleGroup }}</mat-panel-description> }
-          </mat-expansion-panel-header>
-
+        <div class="perm-preview__row" role="listitem">
+          <div class="perm-preview__activity">
+            <span class="perm-preview__name">{{ activity.activityName }}</span>
+            @if (activity.moduleGroup) { <span class="perm-preview__module">{{ activity.moduleGroup }}</span> }
+          </div>
           <div class="perm-preview__chips">
             @for (perm of activity.permissions; track perm.permissionType) {
               @if (perm.isAllowed) {
@@ -32,8 +39,8 @@
               }
             }
           </div>
-        </mat-expansion-panel>
+        </div>
       }
-    </mat-accordion>
-  </div>
+    </div>
+  </mat-expansion-panel>
 }

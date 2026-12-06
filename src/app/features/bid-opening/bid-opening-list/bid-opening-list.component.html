@@ -3,18 +3,22 @@
   <div class="upm-header">
     <div>
       <h1>Bid Opening</h1>
-      <p>Sealed-bid RFQs of the projects where you are an authorized bid opener. Once the bid closing date has passed, each authorizer confirms with their own Bid Opening Authorization Password; the prices are released as soon as the required number have authorized.</p>
+      <p>Sealed-bid RFQs of the projects where you are an authorized bid opener. Once the bid closing date has passed, the first authorizer ticks the vendor submissions to open and each authorizer confirms with their own sign-in password; the selected bids open as soon as the required number have authorized.</p>
     </div>
   </div>
 
   <mat-toolbar class="upm-toolbar">
     <button mat-stroked-button (click)="refresh()" matTooltip="Refresh"><mat-icon>refresh</mat-icon> Refresh</button>
     @if (password(); as pw) {
-      <button mat-stroked-button (click)="openPassword()" [matTooltip]="pw.hasPassword ? 'Reset with a code sent to your email' : 'Needed before you can authorize'">
-        <mat-icon>key</mat-icon> {{ pw.hasPassword ? 'Reset Bid Opening Password' : 'Set Bid Opening Password' }}
-      </button>
-      @if (pw.locked) { <span class="bo-flag bo-flag--warn"><mat-icon>lock</mat-icon> Locked until {{ pw.lockedUntil | date: 'shortTime' }}</span> }
-      @else if (!pw.hasPassword) { <span class="bo-flag bo-flag--warn"><mat-icon>info</mat-icon> Set your Bid Opening Password to authorize</span> }
+      @if (pw.validated) {
+        <span class="bo-flag" [matTooltip]="pw.validatedAt ? 'Validated on ' + (pw.validatedAt | date: 'medium') : ''"><mat-icon>verified</mat-icon> User validated</span>
+      } @else {
+        <button mat-stroked-button (click)="validateUser()" matTooltip="Once, with a code sent to your email — needed before you can authorize">
+          <mat-icon>how_to_reg</mat-icon> Validate User
+        </button>
+        <span class="bo-flag bo-flag--warn"><mat-icon>info</mat-icon> Validate your account once to authorize bid openings</span>
+      }
+      @if (pw.locked) { <span class="bo-flag bo-flag--warn"><mat-icon>lock</mat-icon> Authorization locked until {{ pw.lockedUntil | date: 'shortTime' }}</span> }
     }
     <span class="upm-toolbar__spacer"></span>
   </mat-toolbar>

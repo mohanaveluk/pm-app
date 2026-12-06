@@ -105,7 +105,6 @@ export const RFQ_ITEM_SOURCE_LABELS: Record<RfqItemSource, string> = {
 /** Shown on the disabled Purchase Order source (there is no Purchase Order module yet). */
 export const PURCHASE_ORDER_SOURCE_HINT = 'Available once Purchase Orders are live — materials of earlier Purchase Orders will be listed here.';
 /** Mirrors pm-api FILE_UPLOAD_TYPE_MESSAGE. */
-export const FILE_UPLOAD_TYPE_HINT = 'Uploading a material list (Excel or PDF) is allowed only for Budgetary RFQs.';
 
 /** One line read from an uploaded material list (POST /rfqs/material-list/parse). */
 export interface RfqMaterialListRow {
@@ -257,6 +256,9 @@ export interface RfqVendorResponse extends RfqVendorEntry {
   acknowledgement: RfqAcknowledgement | null;
   quotes: RfqItemQuote[];
   otherCharges: RfqOtherCharge[];
+  /** Optional charges — quoted on their own, never part of the quotation total. */
+  optionalCharges?: RfqOtherCharge[];
+  optionalChargesTotal?: number | null;
   checklist: RfqChecklistItem[];
   complianceAnswers: RfqComplianceAnswer[];
   deviations: RfqDeviation[];
@@ -362,6 +364,8 @@ export interface Rfq extends RfqListItem, RfqTextFields {
   materialSource?: RfqItemSource;
   /** Sealed bid whose prices stay hidden until a bid opening session is completed (internal readers only). */
   bidsSealed?: boolean;
+  /** Vendors (rfq_vendors ids) whose prices are withheld: all while sealed; after the opening, the ones it left out. */
+  sealedVendorIds?: string[];
   latestRevisionId: string | null;
   latestRevisionNo: number;
   previousRevisionId: string | null;
@@ -650,6 +654,7 @@ export interface RfqVendorResponseRequest {
     deliveryDuration: string | null; remarks: string | null;
   }>;
   otherCharges?: Array<{ title: string; description?: string | null; amount: number }>;
+  optionalCharges?: Array<{ title: string; description?: string | null; amount: number }>;
   checklist?: Array<{ key: string; provided: boolean | null; reason: string | null }>;
   compliances?: Array<{ id: string; vendorResponse: string | null; compliant: boolean | null; remarks: string | null }>;
   deviations?: Array<{

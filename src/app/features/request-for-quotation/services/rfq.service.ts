@@ -141,21 +141,40 @@ export class RfqService {
 
   /**
    * Downloads the RFQ as a PDF (issued RFQs and later — a draft is refused).
-   * GET /rfqs/:id/pdf → "RFQ-<number>-Rev<n>.pdf".
+   * GET /rfqs/:id/pdf → "RFQ-<number>-Rev<n>.pdf". With a vendor (company
+   * users): that vendor's copy, with its response or the RFQ alone
+   * (?vendor=<rfqVendorId>&withResponse=false) → "RFQ-<number>-Rev<n>-<vendor>.pdf".
    */
-  async downloadPdf(rfq: { id: string; rfqNumber: string; revisionNo: number }): Promise<void> {
-    const blob = await lastValueFrom(this.http.get(`${this.baseUrl}/${rfq.id}/pdf`, { responseType: 'blob' }));
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `RFQ-${rfq.rfqNumber.replace(/[^A-Za-z0-9._-]+/g, '-')}-Rev${rfq.revisionNo}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  async downloadPdf(
+    rfq: { id: string; rfqNumber: string; revisionNo: number },
+    vendor: { rfqVendorId: string; withResponse: boolean; vendorName: string } | null = null,
+  ): Promise<void> {
+    const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+    const params: Record<string, string> = vendor ? { vendor: vendor.rfqVendorId, withResponse: String(vendor.withResponse) } : {};
+    const blob = await lastValueFrom(this.http.get(`${this.baseUrl}/${rfq.id}/pdf`, { params, responseType: 'blob' }));
+    const suffix = vendor ? `-${safe(vendor.vendorName).slice(0, 60)}` : '';
+    saveBlob(blob, `RFQ-${safe(rfq.rfqNumber)}-Rev${rfq.revisionNo}${suffix}.pdf`);
+  }
+
+  /** The material list template (.xlsx): Sr# | Material Name | Unit | RFQ Quantity. */
+  async downloadMaterialListTemplate(): Promise<void> {
+    const blob = await lastValueFrom(this.http.get(`${this.baseUrl}/material-list/template`, { responseType: 'blob' }));
+    saveBlob(blob, 'RFQ-Material-List-Template.xlsx');
   }
 
   delete(id: string): Observable<ApiEnvelope<null>> {
     return this.http.delete<ApiEnvelope<null>>(`${this.baseUrl}/${id}`);
   }
+}
+
+/** Saves a downloaded file under the given name. */
+function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

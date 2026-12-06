@@ -357,6 +357,64 @@
               <button mat-stroked-button color="primary" type="button" (click)="addCharge()"><mat-icon>add</mat-icon> Add charge</button>
             </div>
           }
+
+          <h4 class="rw-subtitle">Optional Charges</h4>
+          <p class="rw-muted rw-small">Charges you offer as options (e.g. spares, extended warranty, site supervision). They stand alone — they are not added to the quotation total.</p>
+          <div class="rg-scroll">
+            <table class="pl-grid-table rg-table rw-charges" aria-label="Optional charges">
+              <thead>
+                <tr>
+                  <th class="rg-sr">#</th>
+                  <th style="width: 26%">Title</th>
+                  <th>Charge Description</th>
+                  <th class="rg-num" style="width: 200px">Amount ({{ currencyLabel() }})</th>
+                  @if (edit) { <th class="rg-actions"><span class="cdk-visually-hidden">Delete</span></th> }
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of optionalCharges(); track $index; let i = $index) {
+                  <tr>
+                    <td class="rg-sr">{{ i + 1 }}</td>
+                    @if (edit) {
+                      <td>
+                        <input type="text" class="rg-input" maxlength="200" [value]="c.title"
+                          [class.rg-input--error]="attempted() && !c.title.trim()" placeholder="e.g. Commissioning spares"
+                          (input)="setOptional(i, { title: valueOf($event) })" [attr.aria-label]="'Optional charge title ' + (i + 1)" />
+                      </td>
+                      <td>
+                        <textarea class="rg-input" rows="1" maxlength="1000" [value]="c.description ?? ''" placeholder="Optional — what the charge covers"
+                          (input)="setOptional(i, { description: valueOf($event) })" [attr.aria-label]="'Optional charge description ' + (i + 1)"></textarea>
+                      </td>
+                      <td>
+                        <input type="number" class="rg-input rg-input--num" min="0" step="any" [value]="c.amount ?? ''"
+                          [class.rg-input--error]="attempted() && c.amount == null"
+                          (input)="setOptional(i, { amount: numberOf($event) })" [attr.aria-label]="'Optional charge amount ' + (i + 1)" />
+                      </td>
+                      <td class="rg-actions">
+                        <button mat-icon-button type="button" matTooltip="Delete" (click)="removeOptional(i)" [attr.aria-label]="'Delete optional charge ' + (i + 1)">
+                          <mat-icon>delete_outline</mat-icon>
+                        </button>
+                      </td>
+                    } @else {
+                      <td>{{ c.title }}</td>
+                      <td class="rg-pre">{{ c.description || '—' }}</td>
+                      <td class="rg-num">{{ c.amount | number: '1.2-4' }}</td>
+                    }
+                  </tr>
+                } @empty {
+                  <tr><td class="rg-empty" [attr.colspan]="edit ? 5 : 4"><span>No optional charges.</span></td></tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr class="rw-total"><td colspan="3" class="rg-num">Optional charges total <span class="rw-muted">(not included in the quotation total)</span></td><td class="rg-num"><strong>{{ totals().optional | number: '1.2-4' }}</strong></td>@if (edit) { <td></td> }</tr>
+              </tfoot>
+            </table>
+          </div>
+          @if (edit) {
+            <div class="rg-bar">
+              <button mat-stroked-button color="primary" type="button" (click)="addOptional()"><mat-icon>add</mat-icon> Add optional charge</button>
+            </div>
+          }
           }
         </section>
       </mat-tab>
