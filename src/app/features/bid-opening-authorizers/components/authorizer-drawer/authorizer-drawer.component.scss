@@ -1,0 +1,51 @@
+// Shares the User–Project Mapping drawer's styles (upd-*); only what is new here.
+.boa-tabs { margin-top: 4px; }
+.boa-tab-icon { font-size: 18px; width: 18px; height: 18px; margin-right: 6px; }
+.boa-muted { color: #8098b8; font-size: 0.85em; }
+.boa-note { margin: 10px 0; font-size: 0.86rem; }
+.boa-ext-list { margin-top: 8px; }
+.boa-avatar--external { background: #fff3e0; color: #b45309; }
+.boa-tag--rec { background: #e8f5e9; color: #1b5e20; }
+.boa-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--primary, #1565c0);
+  font-weight: 600;
+  text-decoration: none;
+  &:hover, &:focus-visible { text-decoration: underline; }
+  &__icon { font-size: 15px; width: 15px; height: 15px; }
+}
+
+.boa-table-wrap { overflow-x: auto; }
+.boa-summary {
+  width: 100%;
+  font-size: 0.86rem;
+  border-collapse: separate;
+
+  th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { font-size: 0.76rem; font-weight: 600; background: var(--body-bg, #f7f9fc); }
+  tr:last-child td { border-bottom: 0; }
+}
+.boa-type {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  background: #e3f2fd;
+  color: #0d47a1;
+  &--ext { background: #fff3e0; color: #b45309; }
+}
+
+.boa-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+  @media (max-width: 640px) { grid-template-columns: minmax(0, 1fr); }
+}
+.boa-wide { grid-column: 1 / -1; }
+.boa-toggles { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.boa-quorum-note { margin-top: 12px; }
+.boa-warn { color: var(--warning); }
+.boa-refresh { margin-left: 12px; }

@@ -1,0 +1,67 @@
+<h2 mat-dialog-title class="bv-title"><mat-icon>how_to_reg</mat-icon> Bid Opening Authorizers</h2>
+
+<mat-dialog-content class="bv-content">
+  @if (error()) {
+    <p class="bv-error"><mat-icon>error_outline</mat-icon> {{ error() }}</p>
+  } @else if (a(); as a) {
+    <div class="bv-head">
+      <div>
+        <div class="bv-code">{{ a.projectCode }}</div>
+        <div class="bv-name">{{ a.projectName }}</div>
+        <div class="bv-muted"><mat-icon>business</mat-icon> {{ a.clientName || '—' }}</div>
+      </div>
+      <span class="bv-status" [class.bv-status--off]="a.status !== 'ACTIVE'">{{ a.status === 'ACTIVE' ? 'Active' : 'Inactive' }}</span>
+    </div>
+
+    <dl class="bv-facts">
+      <div><dt>Opening needs</dt><dd><strong>{{ a.requiredParticipants }}</strong> participant{{ a.requiredParticipants === 1 ? '' : 's' }}{{ a.requireAllAssignedUsers ? ' (all assigned users)' : '' }}</dd></div>
+      <div><dt>Minimum</dt><dd>{{ a.minimumRequiredParticipants }} · {{ a.requireMinimumParticipants ? 'required' : 'not required' }}</dd></div>
+      <div><dt>Valid</dt><dd>{{ a.validFrom | date: 'mediumDate' }} – {{ a.validUntil ? (a.validUntil | date: 'mediumDate') : 'no end date' }}</dd></div>
+      <div><dt>Quorum reachable</dt><dd [class.bv-warn]="!a.quorumReachable">{{ a.quorumReachable ? 'Yes' : 'No — not enough eligible (active, activated) users' }}</dd></div>
+      <div><dt>Created</dt><dd>{{ a.createdAt | date: 'medium' }} · {{ a.createdBy || '—' }}</dd></div>
+      @if (a.remarks) { <div class="bv-wide"><dt>Remarks</dt><dd>{{ a.remarks }}</dd></div> }
+    </dl>
+
+    <h3 class="bv-sub">Authorized users ({{ a.activeUserCount }} active · {{ a.internalUserCount }} internal · {{ a.externalUserCount }} external)</h3>
+    <div class="bv-table-wrap">
+      <table class="pl-grid-table bv-table" aria-label="Authorized users">
+        <thead><tr><th>User</th><th>Type</th><th>Organization / Role</th><th>Status</th><th>Invitation</th><th>Assigned</th>@if (data.canManage) { <th>Actions</th> }</tr></thead>
+        <tbody>
+          @for (u of a.users; track u.id) {
+            <tr [class.bv-row--off]="u.status !== 'ACTIVE'">
+              <td><div class="bv-user"><span class="bv-avatar" [class.bv-avatar--ext]="u.userType === 'EXTERNAL'">{{ initialsOf(u.name) }}</span><div><div>{{ u.name }}</div><div class="bv-muted">{{ u.email }}</div></div></div></td>
+              <td>{{ u.userType === 'EXTERNAL' ? 'External' : 'Internal' }}</td>
+              <td>{{ u.organizationOrRole || '—' }}@if (u.designation) { <div class="bv-muted">{{ u.designation }}</div> }</td>
+              <td>{{ statusLabels[u.status] }}@if (u.deactivatedAt) { <div class="bv-muted">{{ u.deactivatedAt | date: 'mediumDate' }}</div> }</td>
+              <td [matTooltip]="u.invitationError || ''">
+                <span class="bv-inv bv-inv--{{ u.invitationStatus.toLowerCase() }}">{{ invitationLabels[u.invitationStatus] }}</span>
+                @if (u.activatedAt) { <div class="bv-muted">{{ u.activatedAt | date: 'mediumDate' }}</div> }
+              </td>
+              <td>{{ u.assignedAt | date: 'mediumDate' }}<div class="bv-muted">{{ u.assignedBy }}</div></td>
+              @if (data.canManage) {
+                <td class="bv-actions">
+                  @if (busy() === u.id) { <mat-spinner diameter="18" /> }
+                  @else {
+                    @if (canResend(u)) {
+                      <button mat-icon-button (click)="resend(u)" [matTooltip]="u.userType === 'EXTERNAL' && !u.accountActive ? 'Send a new activation link' : 'Send the authorization email again'" aria-label="Resend invitation"><mat-icon>forward_to_inbox</mat-icon></button>
+                    }
+                    @if (u.status === 'ACTIVE') {
+                      <button mat-icon-button color="warn" (click)="revoke(u)" matTooltip="Revoke" aria-label="Revoke"><mat-icon>person_remove</mat-icon></button>
+                    }
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <div class="bv-loading"><mat-spinner diameter="32" /></div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  @if (data.canManage && a()) { <button mat-stroked-button color="primary" (click)="edit()"><mat-icon>edit</mat-icon> Edit</button> }
+  <button mat-flat-button color="primary" mat-dialog-close>Close</button>
+</mat-dialog-actions>

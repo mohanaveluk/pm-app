@@ -118,16 +118,6 @@
         </mat-select>
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
-        <mat-label>Project</mat-label>
-        <mat-select [value]="store.filter().projectId" (selectionChange)="store.setFilter({ projectId: $event.value })">
-          <mat-option [value]="null">All Projects</mat-option>
-          @for (p of store.projects(); track p.id) {
-            <mat-option [value]="p.id">{{ p.code }} — {{ p.projectName }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-
       <div class="pl-filters__actions">
         <button mat-button (click)="resetFilters()">
           <mat-icon>filter_alt_off</mat-icon> Clear

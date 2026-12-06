@@ -1,0 +1,84 @@
+<div class="bod-page">
+  <a mat-button routerLink="/bid-opening" class="bod-back"><mat-icon>arrow_back</mat-icon> Bid Opening</a>
+
+  @if (loading() && !detail()) {
+    <mat-progress-bar mode="indeterminate" />
+  } @else if (error()) {
+    <div class="bod-state bod-state--error">
+      <mat-icon>error_outline</mat-icon>
+      <p>{{ error() }}</p>
+      <button mat-stroked-button (click)="load()"><mat-icon>refresh</mat-icon> Retry</button>
+    </div>
+  } @else if (detail(); as d) {
+    <header class="bod-hero">
+      <div>
+        <div class="bod-hero__code">{{ label() }}</div>
+        <h1>{{ d.subject || 'Sealed-bid RFQ' }}</h1>
+        <p>{{ d.projectCode }} · {{ d.projectName }}</p>
+      </div>
+      <span class="bod-chip bod-chip--{{ d.stage }}">{{ STAGE_LABELS[d.stage] }}</span>
+    </header>
+
+    <section class="bod-grid">
+      <div class="bod-card">
+        <h2>Opening</h2>
+        <dl class="bod-facts">
+          <div><dt>Bid closing date</dt><dd>{{ d.bidClosingDate ? (d.bidClosingDate | date: 'mediumDate') : '—' }}</dd></div>
+          <div><dt>Responses received</dt><dd>{{ d.responseCount }} of {{ d.vendorCount }} vendors</dd></div>
+          <div><dt>Authorizations</dt><dd>{{ d.authorizedCount }} of {{ d.requiredCount }} required</dd></div>
+          @if (d.openedAt) { <div><dt>Prices released</dt><dd>{{ d.openedAt | date: 'medium' }}</dd></div> }
+        </dl>
+        <div class="bod-meter" role="progressbar" [attr.aria-valuenow]="d.authorizedCount" aria-valuemin="0" [attr.aria-valuemax]="d.requiredCount"
+          [attr.aria-label]="d.authorizedCount + ' of ' + d.requiredCount + ' authorizations'">
+          <div class="bod-meter__bar" [class.bod-meter__bar--done]="d.stage === 'OPENED'" [style.width.%]="percent()"></div>
+        </div>
+
+        <div class="bod-action">
+          @if (d.stage === 'OPENED') {
+            <p class="bod-note bod-note--ok"><mat-icon>lock_open</mat-icon> The required authorizations are complete — the vendors' prices are released.</p>
+            @if (canOpenRfq()) {
+              <a mat-flat-button color="primary" [routerLink]="['/rfqs', d.rfqId]"><mat-icon>request_quote</mat-icon> Open the RFQ</a>
+            }
+          } @else if (d.canAuthorize && !d.blockedReason) {
+            <p class="bod-note"><mat-icon>info</mat-icon>
+              @if (d.authorizedCount + 1 >= d.requiredCount) { Your authorization completes the quorum and releases the prices immediately. }
+              @else { Authorize with your Bid Opening Authorization Password. The prices stay sealed until {{ d.requiredCount }} authorizers have authorized. }
+            </p>
+            <button mat-flat-button color="primary" (click)="authorize()"><mat-icon>verified_user</mat-icon> Authorize Bid Opening</button>
+          } @else if (d.canAuthorize && !d.hasPassword) {
+            <p class="bod-note bod-note--warn"><mat-icon>key</mat-icon> {{ d.blockedReason }}</p>
+            <button mat-flat-button color="primary" (click)="setPassword(true)"><mat-icon>key</mat-icon> Set Bid Opening Password</button>
+          } @else {
+            <p class="bod-note"><mat-icon>{{ d.authorizedByMe ? 'check_circle' : 'schedule' }}</mat-icon> {{ d.blockedReason }}</p>
+          }
+          @if (d.hasPassword && d.canAuthorize) {
+            <button mat-button (click)="setPassword(false)"><mat-icon>lock_reset</mat-icon> Forgot Bid Opening Password?</button>
+          }
+        </div>
+      </div>
+
+      <div class="bod-card">
+        <h2>Authorizers</h2>
+        <ul class="bod-people">
+          @for (a of d.authorizers; track a.userId) {
+            <li [class.is-done]="a.authorized">
+              <mat-icon>{{ a.authorized ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              <span class="bod-people__name">{{ a.name }}@if (a.isMe) { <em> (you)</em> }</span>
+              <span class="bod-tag">{{ a.userType === 'EXTERNAL' ? 'External' : 'Internal' }}</span>
+            </li>
+          } @empty {
+            <li class="bod-muted">No eligible authorizers.</li>
+          }
+        </ul>
+        @if (d.authorizations.length) {
+          <h3>Authorization log</h3>
+          <ul class="bod-log">
+            @for (x of d.authorizations; track x.userId; let i = $index) {
+              <li><span class="bod-log__n">{{ i + 1 }}</span> {{ x.name }} <span class="bod-muted">· {{ x.authorizedAt | date: 'medium' }}</span></li>
+            }
+          </ul>
+        }
+      </div>
+    </section>
+  }
+</div>

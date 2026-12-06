@@ -1,0 +1,169 @@
+<div class="ps-page">
+  <header class="ps-topbar">
+    <div class="ps-brand"><mat-icon>apartment</mat-icon> PM App</div>
+    <span class="ps-spacer"></span>
+    @if (isAdmin()) {
+      <a mat-button routerLink="/admin/dashboard" matTooltip="Users, masters and settings — no project needed">
+        <mat-icon>admin_panel_settings</mat-icon> Administration
+      </a>
+    }
+    <span class="ps-user">
+      <mat-icon>account_circle</mat-icon>
+      <span>{{ user()?.firstName }} {{ user()?.lastName }}</span>
+    </span>
+    <button mat-stroked-button type="button" (click)="logout()"><mat-icon>logout</mat-icon> Logout</button>
+  </header>
+
+  <main class="ps-main">
+    <section class="ps-hero">
+      <div>
+        <h1>Select a project</h1>
+        <p>Everything you open next — requisitions, RFQs, approvals and reports — works in the project you choose here.</p>
+      </div>
+      @if (current(); as c) {
+        <button mat-flat-button class="ps-hero__back" type="button" (click)="continueCurrent(c.projectId)" [disabled]="!!entering()">
+          <mat-icon>arrow_back</mat-icon> Back to {{ c.projectName }}
+        </button>
+      }
+    </section>
+
+    @if (unavailable()) {
+      <div class="ps-banner" role="status">
+        <mat-icon>info</mat-icon>
+        Your previous project is no longer available to you (unassigned or closed). Select another project to continue.
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="ps-state"><mat-spinner diameter="36"></mat-spinner> Loading your projects…</div>
+    } @else if (error()) {
+      <div class="ps-state ps-state--error">
+        <mat-icon>error_outline</mat-icon> {{ error() }}
+        <button mat-stroked-button type="button" (click)="load()"><mat-icon>refresh</mat-icon> Retry</button>
+      </div>
+    } @else if (data(); as d) {
+      @if (d.items.length === 0) {
+        <section class="ps-empty">
+          <mat-icon class="ps-empty__icon">folder_off</mat-icon>
+          @if (isAdmin()) {
+            <h2>Your organization has no projects yet</h2>
+            <p>Create the first project in Project Master. The Administration area is available without a project.</p>
+            <div class="ps-empty__actions">
+              <a mat-flat-button color="primary" routerLink="/projects/create"><mat-icon>add</mat-icon> Create a project</a>
+              <a mat-stroked-button routerLink="/admin/dashboard"><mat-icon>admin_panel_settings</mat-icon> Administration</a>
+            </div>
+          } @else {
+            <h2>No projects assigned</h2>
+            <p>No projects have been assigned to your account yet. Please contact your administrator to get access to a project.</p>
+            <dl class="ps-empty__who">
+              <dt>Name</dt><dd>{{ user()?.firstName }} {{ user()?.lastName }}</dd>
+              <dt>Email</dt><dd>{{ user()?.email }}</dd>
+            </dl>
+            <p class="ps-muted">Your administrator can assign you on <em>User Project Mapping</em>. Once assigned, sign in again or refresh this page.</p>
+            <div class="ps-empty__actions">
+              <button mat-stroked-button type="button" (click)="load()"><mat-icon>refresh</mat-icon> Refresh</button>
+              <button mat-flat-button color="primary" type="button" (click)="logout()"><mat-icon>logout</mat-icon> Logout</button>
+            </div>
+          }
+        </section>
+      } @else {
+        <section class="ps-stats" aria-label="Project summary">
+          <button type="button" class="ps-stat" [class.ps-stat--on]="status() === 'ALL'" (click)="status.set('ALL')">
+            <span class="ps-stat__n">{{ d.summary.total }}</span><span>{{ isAdmin() ? 'Projects' : 'Assigned Projects' }}</span>
+          </button>
+          <button type="button" class="ps-stat ps-stat--ACTIVE" [class.ps-stat--on]="status() === 'ACTIVE'" (click)="status.set('ACTIVE')">
+            <span class="ps-stat__n">{{ d.summary.active }}</span><span>In Progress</span>
+          </button>
+          <button type="button" class="ps-stat ps-stat--PLANNED" [class.ps-stat--on]="status() === 'PLANNED'" (click)="status.set('PLANNED')">
+            <span class="ps-stat__n">{{ d.summary.planned }}</span><span>Awaiting Start</span>
+          </button>
+          <button type="button" class="ps-stat ps-stat--ON_HOLD" [class.ps-stat--on]="status() === 'ON_HOLD'" (click)="status.set('ON_HOLD')">
+            <span class="ps-stat__n">{{ d.summary.onHold }}</span><span>On Hold</span>
+          </button>
+          <button type="button" class="ps-stat ps-stat--COMPLETED" [class.ps-stat--on]="status() === 'COMPLETED'" (click)="status.set('COMPLETED')">
+            <span class="ps-stat__n">{{ d.summary.completed }}</span><span>Completed</span>
+          </button>
+        </section>
+
+        <section class="ps-toolbar">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="ps-search">
+            <mat-icon matPrefix>search</mat-icon>
+            <input matInput placeholder="Search by project name, code or client" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+            @if (search()) {
+              <button matSuffix mat-icon-button type="button" aria-label="Clear search" (click)="search.set('')"><mat-icon>close</mat-icon></button>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Status</mat-label>
+            <mat-select [value]="status()" (valueChange)="status.set($event)">
+              <mat-option value="ALL">All statuses</mat-option>
+              @for (o of statusOptions; track o[0]) { <mat-option [value]="o[0]">{{ o[1].label }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Sort by</mat-label>
+            <mat-select [value]="sortBy()" (valueChange)="sortBy.set($event)">
+              <mat-option value="name">Project name</mat-option>
+              <mat-option value="startDate">Start date</mat-option>
+              <mat-option value="progress">Completion</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <span class="ps-count">{{ visible().length }} of {{ d.items.length }}</span>
+        </section>
+
+        @if (visible().length === 0) {
+          <div class="ps-state">
+            <mat-icon>search_off</mat-icon> No projects match your search.
+            <button mat-button type="button" (click)="clearFilters()">Clear filters</button>
+          </div>
+        } @else {
+          <section class="ps-grid">
+            @for (p of visible(); track p.id) {
+              <article class="ps-card" [class.ps-card--current]="isCurrent(p)" [class.ps-card--closed]="!p.canEnter">
+                <div class="ps-card__top">
+                  <span class="ps-chip ps-chip--{{ p.status }}"><mat-icon>{{ STATUS_META[p.status].icon }}</mat-icon>{{ STATUS_META[p.status].label }}</span>
+                  @if (isCurrent(p)) { <span class="ps-tag ps-tag--current">Current</span> }
+                  @else if (lastProjectId() === p.id) { <span class="ps-tag">Last used</span> }
+                </div>
+                <h2 class="ps-card__name">{{ p.projectName }}</h2>
+                <div class="ps-card__code">{{ p.code }}</div>
+
+                <dl class="ps-facts">
+                  <dt>Client</dt><dd>{{ p.clientName || '—' }}</dd>
+                  <dt>Location</dt><dd>{{ p.location || '—' }}</dd>
+                  <dt>Project Manager</dt><dd>{{ p.projectManagerName || '—' }}</dd>
+                  <dt>Start</dt><dd>{{ p.startDate ? (p.startDate | date: 'dd MMM yyyy') : '—' }}</dd>
+                  <dt>Planned completion</dt><dd>{{ p.plannedCompletionDate ? (p.plannedCompletionDate | date: 'dd MMM yyyy') : '—' }}</dd>
+                  @if (p.actualCompletionDate) {
+                    <dt>Completed on</dt><dd>{{ p.actualCompletionDate | date: 'dd MMM yyyy' }}</dd>
+                  }
+                  <dt>Your access</dt><dd>{{ ASSIGNMENT_LABELS[p.assignment] }}</dd>
+                </dl>
+
+                <div class="ps-progress">
+                  @if (p.progressPercent !== null) {
+                    <div class="ps-progress__row"><span>Completion</span><strong>{{ p.progressPercent }}%</strong></div>
+                    <mat-progress-bar mode="determinate" [value]="p.progressPercent"></mat-progress-bar>
+                  } @else {
+                    <span class="ps-muted"><mat-icon>insights</mat-icon> Progress not available</span>
+                  }
+                </div>
+
+                <div class="ps-card__actions">
+                  @if (p.canEnter) {
+                    <button mat-flat-button color="primary" type="button" (click)="enter(p)" [disabled]="!!entering()">
+                      @if (entering() === p.id) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>login</mat-icon> }
+                      {{ isCurrent(p) ? 'Continue in project' : 'Enter project' }}
+                    </button>
+                  } @else {
+                    <span class="ps-muted"><mat-icon>block</mat-icon> Cancelled — cannot be opened</span>
+                  }
+                </div>
+              </article>
+            }
+          </section>
+        }
+      }
+    }
+  </main>
+</div>

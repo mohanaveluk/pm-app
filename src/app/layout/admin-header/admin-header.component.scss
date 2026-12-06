@@ -4,7 +4,8 @@
   gap: 16px;
   height: 64px;
   padding: 0 16px;
-  background: var(--card);
+  background: var(--header-bg);
+  color: var(--header-fg);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
@@ -53,6 +54,81 @@
   @media (min-width: 700px) {
     display: inline;
   }
+}
+
+// Active project: always visible; the name shortens on narrow screens.
+.admin-header__project {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  text-decoration: none;
+  line-height: 1.15;
+  min-width: 0;
+  &:hover, &:focus-visible { border-color: var(--mat-sys-primary); outline: none; }
+
+  > mat-icon { flex-shrink: 0; font-size: 20px; width: 20px; height: 20px; }
+}
+.admin-header__project-text { display: flex; flex-direction: column; min-width: 0; }
+.admin-header__project-caption { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
+.admin-header__project-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-header__project-code { font-weight: 400; opacity: 0.85; }
+button.admin-header__project {
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  &:hover:not([disabled]) { filter: brightness(0.97); }
+  &:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
+  &[disabled] { cursor: progress; opacity: 0.8; }
+}
+
+// Project menu (rendered in the overlay, so not scoped by :host).
+::ng-deep .admin-header__project-menu {
+  min-width: 300px !important;
+  max-width: 380px !important;
+  .admin-header__pm-head {
+    padding: 8px 16px 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--mat-sys-on-surface-variant);
+  }
+  .admin-header__pm-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 12px 6px;
+    padding: 4px 8px;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: 8px;
+    mat-icon { font-size: 18px; width: 18px; height: 18px; opacity: 0.7; }
+    input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; min-width: 0; }
+  }
+  .admin-header__pm-item { display: inline-flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+  .admin-header__pm-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .admin-header__pm-client { font-size: 0.75rem; color: var(--mat-sys-on-surface-variant); }
+  .admin-header__pm-item--current { background: var(--mat-sys-primary-container); font-weight: 600; }
+  .admin-header__pm-note { padding: 10px 16px; font-size: 0.85rem; color: var(--mat-sys-on-surface-variant); }
+  .admin-header__pm-note--error { color: var(--mat-sys-error); }
+}
+.admin-header__project-switch { opacity: 0.8; }
+.admin-header__project-select { white-space: nowrap; }
+
+@media (max-width: 700px) {
+  .admin-header__project { max-width: 150px; }
+  .admin-header__project-caption, .admin-header__project-switch { display: none; }
 }
 
 .admin-header__center {

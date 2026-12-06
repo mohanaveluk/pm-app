@@ -1,4 +1,4 @@
-import { Injectable, signal, computed, inject } from '@angular/core';
+import { Injectable, Injector, signal, computed, inject } from '@angular/core';
 import { User } from '../models/user.models';
 import { AppRole, normalizeRole } from '../models/role.model';
 import { ApiService } from './api.service';
@@ -6,6 +6,8 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { Router } from '@angular/router';
 import { TokenStorageService } from '../core/auth/token-storage.service';
 import { takeReturnUrl } from '../core/auth/return-url';
+import { PreferencesService } from '../core/services/preferences.service';
+import { ProjectContextService } from '../core/project-context/project-context.service';
 
 /** Role names of vendor (external) accounts — mirrors RFQ_VENDOR_ROLE on the server. */
 const VENDOR_ROLES = ['ExternalUser', 'Vendor'];
@@ -15,6 +17,8 @@ export class AuthService {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly tokenStorage = inject(TokenStorageService);
+  // PreferencesService injects AuthService: resolved lazily to avoid a cycle.
+  private readonly injector = inject(Injector);
   private readonly currentUser = signal<User | null>(null);
   private readonly isAuthenticated = signal(false);
 
@@ -68,18 +72,17 @@ export class AuthService {
     this.currentUser.set(null);
     this.isAuthenticated.set(false);
     this.tokenStorage.clearSession();
+    this.injector.get(ProjectContextService).clear();
   }
 
-  async requestPasswordReset(email: string): Promise<void> {
-    await firstValueFrom(this.api.passwordResetRequest(email));
+  /** Forgot password for staff / external user accounts. Resolves with the API's generic answer. */
+  async requestPasswordReset(email: string): Promise<{ message: string }> {
+    return (await firstValueFrom(this.api.passwordResetRequest(email))).data;
   }
 
-  async verifyPasswordResetCode(email: string, code: string): Promise<any> {
-    return firstValueFrom(this.api.verifyResetCode(email, code));
-  }
-
-  async updatePassword(data: { email: string; resetToken: string; password: string }): Promise<void> {
-    await firstValueFrom(this.api.updatePassword(data));
+  /** Sets the new password with a reset / set-password link. */
+  async resetPasswordWithLink(token: string, password: string, confirmPassword: string): Promise<{ message: string }> {
+    return (await firstValueFrom(this.api.resetPasswordWithLink(token, password, confirmPassword))).data;
   }
 
   async updatePasswordLegacy(data: { currentPassword: string; newPassword: string }): Promise<void> {
@@ -123,6 +126,8 @@ export class AuthService {
       isExternal: u['is_internal'] === false || u['is_internal'] === 0 || VENDOR_ROLES.includes(u['roleName'] as string),
     };
     this.tokenStorage.setSession(res.access_token, res.refresh_token, user);
+    // A fresh sign-in always starts from project selection (company users).
+    this.injector.get(ProjectContextService).clear();
     this.currentUser.set(user);
     this.isAuthenticated.set(true);
     const returnUrl = takeReturnUrl();
@@ -130,14 +135,28 @@ export class AuthService {
       void this.router.navigateByUrl(returnUrl);
       return;
     }
-    this.redirectByRole(user.role, user.isExternal === true);
+    // The preferred landing page needs the preferences first.
+    void this.injector.get(PreferencesService).load().finally(() => this.redirectByRole(user.role, user.isExternal === true));
   }
 
   private redirectByRole(role: AppRole, external = false): void {
+    if (role === 'BidOpener') {
+      void this.router.navigate(['/authorized-user/security']);
+      return;
+    }
     if (external) {
       void this.router.navigate(['/vendor-rfqs']);
       return;
     }
+    // Company users choose their project first; the selection screen then opens landingRoute().
+    void this.router.navigate(['/select-project']);
+  }
+
+  /** Where a company user starts once a project is chosen: the Preferences landing page, else the role's dashboard. */
+  landingRoute(): string {
+    const landing = this.injector.get(PreferencesService).landingRoute();
+    if (landing) return landing;
+    const role = this.role();
     const map: Record<AppRole, string> = {
       SuperAdmin: '/admin/dashboard',
       OrganizationAdmin: '/admin/dashboard',
@@ -148,7 +167,8 @@ export class AuthService {
       QAManager: '/manager/dashboard',
       WarehouseManager: '/manager/dashboard',
       User: '/dashboard',
+      BidOpener: '/authorized-user/security',
     };
-    this.router.navigate([map[role] ?? '/dashboard']);
+    return map[role] ?? '/dashboard';
   }
 }

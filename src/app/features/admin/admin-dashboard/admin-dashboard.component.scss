@@ -2,7 +2,7 @@
 
 // ── Topbar ────────────────────────────────────────────────────────
 .dash-topbar {
-  background: linear-gradient(135deg, #0F4C81 0%, #1976D2 100%);
+  background: var(--hero-bg);
   padding: 80px 0 64px;
   margin-bottom: -40px;
 

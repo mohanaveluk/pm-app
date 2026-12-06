@@ -40,7 +40,8 @@ export const SUPER_ADMIN_MENU: MenuItem[] = [
     id: 'user-access', label: 'Access Management', tooltip: 'Access Management', icon: 'manage_accounts', order: 3,
     children: [
       { id: 'user-accounts', label: 'Users', route: '/admin/users', order: 1, permission: PERMISSIONS.USERS_MANAGE },
-      { id: 'user-roles', label: 'Roles', route: '/admin/roles', order: 2, permission: PERMISSIONS.ROLES_MANAGE },
+      { id: 'user-roles', label: 'Role Master', route: '/admin/roles', order: 2, permission: PERMISSIONS.ROLES_VIEW },
+      { id: 'bid-opening-authorizers', label: 'Bid Opening Authorizers', route: '/admin/bid-opening-authorizers', order: 3, permission: PERMISSIONS.BID_OPENING_AUTHORIZERS_VIEW },
       { id: 'user-permissions', label: 'Permissions', route: '/admin/permissions', order: 3, permission: PERMISSIONS.PERMISSIONS_MANAGE },
       { id: 'user-ad-groups', label: 'Active Directory Groups', route: '/admin/access/ad-groups', order: 4, permission: PERMISSIONS.PERMISSIONS_MANAGE },
     ],
@@ -67,6 +68,7 @@ export const SUPER_ADMIN_MENU: MenuItem[] = [
       { id: 'procurement-vendor-evaluation', label: 'Vendor Evaluation', route: '/vendor-evaluation', order: 2, permission: PERMISSIONS.VENDOR_EVALUATION_VIEW },
       { id: 'procurement-purchase-orders', label: 'Purchase Orders', route: '/purchase-orders', order: 3, permission: PERMISSIONS.PO_VIEW },
       { id: 'procurement-rfqs', label: 'RFQs', route: '/rfqs', order: 4, permission: PERMISSIONS.RFQ_VIEW },
+      { id: 'procurement-bid-opening', label: 'Bid Opening', route: '/bid-opening', order: 5, permission: PERMISSIONS.BID_OPENING_VIEW },
     ],
   },
 

@@ -22,11 +22,13 @@
           @if (!options.length) { <mat-hint>No documents available to select</mat-hint> }
         </mat-form-field>
       }
-      <input #files type="file" multiple hidden (change)="onFiles($event)" />
-      <button mat-stroked-button color="primary" type="button" (click)="files.click()" [disabled]="uploading() > 0">
-        @if (uploading() > 0) { <mat-spinner diameter="16" /> } @else { <mat-icon>upload_file</mat-icon> }
-        {{ uploading() > 0 ? 'Uploading ' + uploading() + '…' : 'Upload' }}
-      </button>
+      @if (uploadable()) {
+        <input #files type="file" multiple hidden [attr.accept]="accept()" (change)="onFiles($event)" />
+        <button mat-stroked-button color="primary" type="button" (click)="files.click()" [disabled]="uploading() > 0">
+          @if (uploading() > 0) { <mat-spinner diameter="16" /> } @else { <mat-icon>upload_file</mat-icon> }
+          {{ uploading() > 0 ? 'Uploading ' + uploading() + '…' : 'Upload' }}
+        </button>
+      }
     }
   </div>
 

@@ -26,8 +26,9 @@ type Phase = 'confirm' | 'done';
 
 /**
  * Admin-initiated password reset for a user who has forgotten their password and
- * asked an administrator for help. The API sets the default temporary password,
- * ends the user's sessions and emails them — this page only confirms and reports.
+ * asked an administrator for help. The API makes the current password unusable,
+ * ends the user's sessions and emails them a single-use link (24 hours) to set a
+ * new password — no shared or temporary password. This page only confirms and reports.
  */
 @Component({
   selector: 'app-reset-password',

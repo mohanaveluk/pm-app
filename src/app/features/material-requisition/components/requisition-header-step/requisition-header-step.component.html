@@ -27,49 +27,17 @@
     </mat-form-field>
 
     <div class="info-grid">
-      <!-- Project: searchable, open projects only -->
+      <!-- The active project (chosen at sign-in / in the header) — read only, never chosen here. -->
       <mat-form-field appearance="outline">
-        <mat-label>Project</mat-label>
-        <mat-select
-          formControlName="projectId"
-          required
-          placeholder="Search by project no. or name"
-          (selectionChange)="onProjectSelected($event.value)"
-        >
-          <mat-option>
-            <input
-              class="select-search"
-              type="text"
-              placeholder="Search by no., name or client…"
-              aria-label="Search projects"
-              [ngModel]="projectSearch()"
-              (ngModelChange)="projectSearch.set($event)"
-              [ngModelOptions]="{ standalone: true }"
-              (click)="$event.stopPropagation()"
-              (keydown)="$event.stopPropagation()"
-            />
-          </mat-option>
-          @for (p of visibleProjects(); track p.id) {
-            <mat-option [value]="p.id">{{ p.code }} — {{ p.projectName }}</mat-option>
-          }
-          @if (visibleProjects().length === 0) {
-            <mat-option disabled>No matching projects</mat-option>
-          }
-        </mat-select>
-        @if (form.referenceLoading()) { <mat-hint>Loading projects…</mat-hint> }
+        <mat-label>Project No.</mat-label>
+        <input matInput readonly tabindex="-1" [value]="form.selectedProject()?.code ?? ''" aria-label="Project number" />
+        <mat-icon matSuffix matTooltip="The active project — switch projects from the header">lock</mat-icon>
         @if (err('projectId')) { <mat-error>{{ err('projectId') }}</mat-error> }
       </mat-form-field>
 
       <mat-form-field appearance="outline">
         <mat-label>Project Name</mat-label>
-        <input
-          matInput
-          readonly
-          tabindex="-1"
-          [value]="form.selectedProject()?.projectName ?? ''"
-          placeholder="Shown when a project is chosen"
-          aria-label="Project name"
-        />
+        <input matInput readonly tabindex="-1" [value]="form.selectedProject()?.projectName ?? ''" aria-label="Project name" />
       </mat-form-field>
 
       <mat-form-field appearance="outline">
@@ -79,7 +47,6 @@
           readonly
           tabindex="-1"
           [value]="clientText()"
-          placeholder="Shown when a project is chosen"
           aria-label="Client of the project"
         />
         <mat-icon matSuffix matTooltip="Read from the project — for information only">info_outline</mat-icon>

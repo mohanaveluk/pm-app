@@ -1,0 +1,110 @@
+<h2 mat-dialog-title class="dlg-title">
+  <mat-icon>{{ isEdit ? 'edit' : 'add_circle' }}</mat-icon>
+  {{ isEdit ? 'Edit Role' : 'New Role' }}
+  @if (isEdit && code()) { <span class="dlg-code">· {{ code() }}</span> }
+</h2>
+
+<mat-dialog-content class="dlg-content">
+  @if (loading()) {
+    <div class="dlg-loading">
+      <mat-spinner diameter="36" />
+      <p>Loading role…</p>
+    </div>
+  } @else if (loadError()) {
+    <div class="dlg-error">
+      <mat-icon>error_outline</mat-icon>
+      <p>{{ loadError() }}</p>
+    </div>
+  } @else {
+    <form [formGroup]="form" class="dlg-form" novalidate>
+      <section class="dlg-section">
+        <h3 class="dlg-section__title">General Information</h3>
+        @if (isBuiltIn()) {
+          <p class="dlg-builtin">
+            <mat-icon>lock</mat-icon>
+            Built-in role — the application's permissions use its name, so its name, type and status are fixed. You can change its description and remarks.
+          </p>
+        }
+
+        <div class="dlg-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Role Name</mat-label>
+            <input matInput formControlName="name" maxlength="100" placeholder="e.g. Site Buyer" required />
+            <mat-hint align="end">{{ form.controls.name.value.length }}/100</mat-hint>
+            @if (err('name')) { <mat-error>{{ err('name') }}</mat-error> }
+          </mat-form-field>
+
+          @if (isEdit) {
+            <div class="dlg-status-toggle">
+              <span class="dlg-status-toggle__label">Status</span>
+              <mat-slide-toggle formControlName="isActive" color="primary">
+                {{ form.controls.isActive.value ? 'Active' : 'Inactive' }}
+              </mat-slide-toggle>
+            </div>
+          }
+        </div>
+
+        <div class="dlg-type">
+          <span class="dlg-type__label">
+            Role Type <span class="dlg-req">*</span>
+            <mat-icon class="dlg-info" tabindex="0"
+              matTooltip="Internal roles are given to your own staff; external roles to vendor-side (external) users. When adding a user, only the roles of the user's type are offered.">info_outline</mat-icon>
+          </span>
+          <mat-radio-group formControlName="roleType" class="dlg-type__options" aria-label="Role type">
+            @for (o of typeOptions; track o.value) {
+              <mat-radio-button [value]="o.value">
+                <span class="dlg-type__name">{{ o.label }}</span>
+                <span class="dlg-type__hint">{{ o.hint }}</span>
+              </mat-radio-button>
+            }
+          </mat-radio-group>
+          @if (userCount() > 0 && !isBuiltIn()) {
+            <p class="dlg-type__locked">
+              <mat-icon>lock</mat-icon>
+              {{ userCount() }} user{{ userCount() === 1 ? ' has' : 's have' }} this role — the role type cannot change while it is assigned.
+            </p>
+          }
+        </div>
+      </section>
+
+      <mat-divider />
+
+      <section class="dlg-section">
+        <h3 class="dlg-section__title">Additional Information</h3>
+
+        <mat-form-field appearance="outline" class="dlg-full-width">
+          <mat-label>Description</mat-label>
+          <textarea matInput formControlName="description" rows="3" maxlength="2000"
+            placeholder="e.g. Raises RFQs and follows up vendor quotations for site purchases"></textarea>
+          <mat-hint align="end">{{ form.controls.description.value.length }}/2000</mat-hint>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="dlg-full-width">
+          <mat-label>Remarks</mat-label>
+          <textarea matInput formControlName="remarks" rows="2" maxlength="2000"></textarea>
+          <mat-hint align="end">{{ form.controls.remarks.value.length }}/2000</mat-hint>
+        </mat-form-field>
+      </section>
+    </form>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" class="dlg-actions">
+  <button mat-button type="button" (click)="resetForm()" [disabled]="saving() || loading()">
+    <mat-icon>restart_alt</mat-icon> Reset
+  </button>
+  <button mat-button type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+  @if (!isEdit) {
+    <button mat-stroked-button type="button" color="primary" (click)="save(true)" [disabled]="saving() || loading() || form.invalid">
+      Save &amp; New
+    </button>
+  }
+  <button mat-raised-button color="primary" type="button" (click)="save(false)" [disabled]="saving() || loading() || form.invalid">
+    @if (saving()) {
+      <mat-spinner diameter="18" />
+    } @else {
+      <mat-icon>save</mat-icon>
+    }
+    Save
+  </button>
+</mat-dialog-actions>

@@ -303,7 +303,7 @@
   margin: 0;
   padding: 10px 14px;
   border-radius: var(--r-sm);
-  background: rgba(25, 118, 210, 0.08);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
   color: var(--primary);
   font-size: 0.83rem;
 

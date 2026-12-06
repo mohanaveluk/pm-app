@@ -1,0 +1,81 @@
+.pf-page { padding: 20px 24px 0; max-width: 1100px; display: flex; flex-direction: column; min-height: 100%; @media (max-width: 600px) { padding: 14px 12px 0; } }
+.pf-header {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;
+  &__title { display: flex; align-items: center; gap: 14px; }
+  &__icon { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #e3f2fd; color: #0d47a1; flex: none; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  p { margin: 2px 0 0; color: #6b7c93; font-size: 0.9rem; }
+  &__actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+}
+.pf-autosave {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; color: #6b7c93;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  &--saved { color: #2e7d32; }
+  &--failed { color: var(--error, #d32f2f); }
+}
+.pf-tabs { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.pf-tab-icon { margin-right: 6px; font-size: 18px; width: 18px; height: 18px; }
+.pf-section {
+  padding: 18px 22px 4px;
+  h2 { font-size: 1rem; margin: 0 0 2px; }
+  &:last-child { padding-bottom: 20px; }
+}
+.pf-help { color: #6b7c93; font-size: 0.82rem; margin: 0 0 10px; line-height: 1.45; }
+.pf-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; padding-top: 22px; @media (max-width: 700px) { grid-template-columns: minmax(0, 1fr); } }
+.pf-sample { color: #6b7c93; }
+mat-button-toggle-group { flex-wrap: wrap; mat-icon { font-size: 18px; width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; } }
+
+.pf-theme-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 22px; align-items: start; @media (max-width: 900px) { grid-template-columns: minmax(0, 1fr); } }
+.pf-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.pf-theme {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; cursor: pointer;
+  border: 2px solid var(--border); border-radius: 10px; background: var(--card); color: inherit; font: inherit; text-align: left;
+  &:hover { border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+  &:focus-visible { outline: 2px solid var(--primary, #1565c0); outline-offset: 2px; }
+  &--on { border-color: var(--primary, #1565c0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent); }
+  &__swatch { display: flex; width: 100%; height: 54px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.08); }
+  &__nav { width: 34%; }
+  &__head { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 6px; }
+  &__accent { display: block; width: 60%; height: 10px; border-radius: 5px; }
+  &__name { font-weight: 600; font-size: 0.86rem; }
+  &__hex { font-size: 0.72rem; color: #6b7c93; font-family: monospace; }
+  &__check { position: absolute; top: 6px; right: 6px; color: var(--primary, #1565c0); font-size: 20px; width: 20px; height: 20px; background: var(--card); border-radius: 50%; }
+}
+.pf-preview {
+  margin: 0;
+  figcaption { font-size: 0.8rem; color: #6b7c93; margin-bottom: 6px; }
+  &__frame { display: flex; height: 220px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); background: #f4f6fa; }
+  &__nav { width: 120px; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 0.74rem; border-right: 1px solid rgba(0, 0, 0, 0.08); }
+  &__brand { font-weight: 800; margin: 0 4px 8px; }
+  &__item { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 6px; opacity: 0.85; mat-icon { font-size: 15px; width: 15px; height: 15px; } }
+  &__item--on { background: rgba(255, 255, 255, 0.16); opacity: 1; font-weight: 600; }
+  &__main { flex: 1; display: flex; flex-direction: column; }
+  &__header { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border-bottom: 1px solid rgba(0, 0, 0, 0.08); color: #475569;
+    span { width: 60px; height: 8px; border-radius: 4px; background: #cbd5e1; } mat-icon { font-size: 18px; width: 18px; height: 18px; } }
+  &__body { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 8px; > span { height: 10px; border-radius: 5px; background: #dde3ec; } .short { width: 60%; } }
+  &__banner { height: 28px; border-radius: 6px; }
+  &__actions { display: flex; align-items: center; gap: 10px; margin-top: auto; }
+  &__btn { width: 54px; height: 18px; border-radius: 9px; }
+  &__link { width: 40px; height: 6px; border-radius: 3px; opacity: 0.8; }
+}
+// The default theme's white nav needs a visible active item.
+.pf-preview__nav[style*='background: rgb(255, 255, 255)'] .pf-preview__item--on { background: #e3f2fd; color: #0d47a1; }
+
+.pf-callout {
+  display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); font-size: 0.84rem; margin-bottom: 12px;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; flex: none; }
+}
+.pf-switches {
+  list-style: none; margin: 0; padding: 0;
+  li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); &:last-child { border-bottom: 0; } }
+  .pf-help { margin: 2px 0 0; }
+}
+.pf-switch-label { font-weight: 500; }
+.pf-a { font-weight: 700; margin-right: 4px; &--s { font-size: 0.8em; } &--l { font-size: 1.25em; } }
+
+.pf-footer {
+  position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  margin-top: 16px; padding: 12px 0 16px; background: var(--body-bg); border-top: 1px solid var(--border);
+  &__meta { font-size: 0.8rem; color: #6b7c93; }
+  &__actions { display: flex; gap: 10px; flex-wrap: wrap; }
+}

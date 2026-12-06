@@ -19,6 +19,9 @@ import { SidenavStateService } from '../../core/services/sidenav-state.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { buildProfileMenuItems } from './profile-menu.config';
+import { ProjectContextService } from '../../core/project-context/project-context.service';
+import { ProjectSwitchService } from '../../core/project-context/project-switch.service';
+import { ProjectCard } from '../../core/project-context/project-context.model';
 
 @Component({
   selector: 'app-admin-header',
@@ -40,6 +43,25 @@ export class AdminHeaderComponent implements OnInit {
   protected readonly themeService = inject(ThemeService);
 
   readonly user = this.auth.user;
+  readonly isExternal = this.auth.isExternal;
+  private readonly projectContext = inject(ProjectContextService);
+  readonly activeProject = this.projectContext.active;
+  readonly projectLabel = this.projectContext.label;
+  private readonly projectSwitch = inject(ProjectSwitchService);
+  readonly switching = this.projectSwitch.switching;
+
+  /** The projects offered in the header menu (those the user may enter), loaded when it opens. */
+  readonly projectOptions = signal<ProjectCard[]>([]);
+  readonly projectsLoading = signal(false);
+  readonly projectsError = signal<string | null>(null);
+  readonly projectSearch = signal('');
+  readonly visibleProjectOptions = computed(() => {
+    const term = this.projectSearch().trim().toLowerCase();
+    const list = this.projectOptions();
+    return term
+      ? list.filter((o) => `${o.code} ${o.projectName} ${o.clientName ?? ''}`.toLowerCase().includes(term))
+      : list;
+  });
 
   readonly themeIcon = computed(() => {
     switch (this.themeService.mode()) {
@@ -68,6 +90,29 @@ export class AdminHeaderComponent implements OnInit {
   });
 
   readonly profileMenuItems = computed(() => buildProfileMenuItems(this.auth.role()));
+
+  /** Fresh on every open: assignments can change while the user works. */
+  async loadProjectOptions(): Promise<void> {
+    this.projectSearch.set('');
+    this.projectsLoading.set(true);
+    this.projectsError.set(null);
+    try {
+      const { items } = await this.projectContext.list();
+      this.projectOptions.set(items.filter((o) => o.canEnter));
+    } catch {
+      if (!this.projectOptions().length) this.projectsError.set('Unable to load your projects.');
+    } finally {
+      this.projectsLoading.set(false);
+    }
+  }
+
+  onProjectSearch(event: Event): void {
+    this.projectSearch.set((event.target as HTMLInputElement).value);
+  }
+
+  switchProject(projectId: string): void {
+    void this.projectSwitch.switchTo(projectId);
+  }
 
   ngOnInit(): void {
     setInterval(() => this.now.set(new Date()), 1000 * 30);

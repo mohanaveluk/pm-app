@@ -105,7 +105,7 @@
   padding: 10px 12px;
   margin-bottom: 14px;
   border-radius: var(--r-sm);
-  background: rgba(25, 118, 210, 0.08);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
   color: var(--primary);
   font-size: 0.82rem;
 
@@ -265,7 +265,7 @@
   &:hover,
   &--active {
     border-color: var(--primary);
-    background: rgba(25, 118, 210, 0.04);
+    background: color-mix(in srgb, var(--primary) 4%, transparent);
     color: var(--primary);
   }
 

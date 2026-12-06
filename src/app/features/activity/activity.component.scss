@@ -88,7 +88,7 @@ table[mat-table] {
 
 .act-row {
   transition: background var(--ease);
-  &:hover { background: rgba(25, 118, 210, 0.05); }
+  &:hover { background: color-mix(in srgb, var(--primary) 5%, transparent); }
 }
 
 .act-code {

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { permissionGuard } from './core/guards/permission.guard';
+import { internalUserGuard, projectContextGuard } from './core/project-context/project-context.guard';
 import { PERMISSIONS } from './core/rbac/permissions.const';
 import { PublicLayoutComponent } from './layout/public-layout/public-layout.component';
 import { AdminLayoutComponent } from './layout/admin-layout/admin-layout.component';
@@ -52,9 +53,51 @@ export const routes: Routes = [
             path: 'register-organization',
             loadComponent: () => import('./features/auth/register-organization/register-organization.component').then(m => m.RegisterOrganizationComponent),
           },
+          // Staff and external user accounts: forgot password → emailed single-use link → set a new password.
+          // (Authorized bid openers have their own pages under /authorized-user.)
+          {
+            path: 'forgot-password',
+            loadComponent: () => import('./features/authorized-user-security/public/authorized-user-forgot.component').then(m => m.AuthorizedUserForgotComponent),
+            data: { audience: 'staff' },
+          },
+          {
+            // Also the set-password link an administrator sends after resetting a password.
+            path: 'reset-password',
+            loadComponent: () => import('./features/authorized-user-security/public/authorized-user-token.component').then(m => m.AuthorizedUserTokenComponent),
+            data: { mode: 'reset', audience: 'staff' },
+          },
+          // Links from the old reset emails no longer work; send people to request a new one.
+          { path: 'reset', redirectTo: 'forgot-password', pathMatch: 'full' },
+        ],
+      },
+      {
+        // Public, token-based pages for external authorized bid openers (links from emails).
+        path: 'authorized-user',
+        children: [
+          {
+            path: 'activate',
+            loadComponent: () => import('./features/authorized-user-security/public/authorized-user-token.component').then(m => m.AuthorizedUserTokenComponent),
+            data: { mode: 'activate' },
+          },
+          {
+            path: 'reset-password',
+            loadComponent: () => import('./features/authorized-user-security/public/authorized-user-token.component').then(m => m.AuthorizedUserTokenComponent),
+            data: { mode: 'reset' },
+          },
+          {
+            path: 'forgot-password',
+            loadComponent: () => import('./features/authorized-user-security/public/authorized-user-forgot.component').then(m => m.AuthorizedUserForgotComponent),
+          },
         ],
       },
     ],
+  },
+  {
+    // First screen after a company user signs in, and the target of "Switch Project".
+    path: 'select-project',
+    canActivate: [authGuard, internalUserGuard],
+    loadComponent: () => import('./features/project-selection/project-selection.component').then(m => m.ProjectSelectionComponent),
+    data: { title: 'Select Project' },
   },
   {
     path: '',
@@ -62,8 +105,14 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       {
+        // Brief stop while the header switches project (never in the address bar).
+        path: 'switching-project',
+        loadComponent: () => import('./core/project-context/switching-project.component').then(m => m.SwitchingProjectComponent),
+      },
+      {
         path: 'dashboard',
         loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
+        canActivate: [projectContextGuard],
         data: { breadcrumb: 'Dashboard' },
       },
       {
@@ -78,9 +127,18 @@ export const routes: Routes = [
         data: { breadcrumb: 'Notifications', title: 'Notifications', icon: 'notifications' },
       },
       {
+        // Every signed-in user's own preferences (the API reads and writes only theirs).
         path: 'preferences',
-        loadComponent: comingSoon,
+        loadComponent: () => import('./features/preferences/preferences.component').then(m => m.PreferencesComponent),
         data: { breadcrumb: 'Preferences', title: 'Preferences', icon: 'tune' },
+      },
+      { path: 'settings/preferences', redirectTo: 'preferences', pathMatch: 'full' },
+      {
+        // An external authorized bid opener's own account security (the API refuses anyone else).
+        path: 'authorized-user/security',
+        loadComponent: () => import('./features/authorized-user-security/security/authorized-user-security.component').then(m => m.AuthorizedUserSecurityComponent),
+        canActivate: [permissionGuard],
+        data: { breadcrumb: 'Account Security', title: 'Account Security', icon: 'shield_person', permission: PERMISSIONS.AUTHORIZED_USER_SECURITY },
       },
       {
         path: 'favorites',
@@ -90,11 +148,13 @@ export const routes: Routes = [
       {
         path: 'my-tasks',
         loadComponent: comingSoon,
+        canActivate: [projectContextGuard],
         data: { breadcrumb: 'My Tasks', title: 'My Tasks', icon: 'task' },
       },
       {
         path: 'my-approvals',
         loadComponent: comingSoon,
+        canActivate: [projectContextGuard],
         data: { breadcrumb: 'My Approvals', title: 'My Approvals', icon: 'fact_check' },
       },
       {
@@ -111,7 +171,7 @@ export const routes: Routes = [
       {
         path: 'material-requisitions',
         loadChildren: () => import('./features/material-requisition/material-requisition.routes').then(m => m.MATERIAL_REQUISITION_ROUTES),
-        canActivate: [permissionGuard],
+        canActivate: [permissionGuard, projectContextGuard],
         // Reviewers and approvers reach their inboxes without the list permission.
         data: {
           breadcrumb: 'Material Requisitions', title: 'Material Requisitions', icon: 'shopping_cart',
@@ -160,8 +220,14 @@ export const routes: Routes = [
       {
         path: 'rfqs',
         loadChildren: () => import('./features/request-for-quotation/rfq.routes').then(m => m.RFQ_ROUTES),
-        canActivate: [permissionGuard],
+        canActivate: [permissionGuard, projectContextGuard],
         data: { breadcrumb: 'RFQs', title: 'Requests for Quotation', icon: 'request_quote', permission: PERMISSIONS.RFQ_VIEW },
+      },
+      {
+        path: 'bid-opening',
+        loadChildren: () => import('./features/bid-opening/bid-opening.routes').then(m => m.BID_OPENING_ROUTES),
+        canActivate: [permissionGuard, projectContextGuard],
+        data: { breadcrumb: 'Bid Opening', title: 'Bid Opening', icon: 'lock_open', permission: PERMISSIONS.BID_OPENING_VIEW },
       },
       {
         path: 'warehouse',
@@ -224,8 +290,13 @@ export const routes: Routes = [
           },
           {
             path: 'roles',
-            loadComponent: comingSoon,
-            data: { breadcrumb: 'Role Management', title: 'Role Management', icon: 'admin_panel_settings', permission: PERMISSIONS.ROLES_MANAGE },
+            loadComponent: () => import('./features/role-master/role.component').then(m => m.RoleComponent),
+            data: { breadcrumb: 'Role Master', permission: PERMISSIONS.ROLES_VIEW },
+          },
+          {
+            path: 'bid-opening-authorizers',
+            loadComponent: () => import('./features/bid-opening-authorizers/bid-opening-authorizers.component').then(m => m.BidOpeningAuthorizersComponent),
+            data: { breadcrumb: 'Bid Opening Authorizers', permission: PERMISSIONS.BID_OPENING_AUTHORIZERS_VIEW },
           },
           {
             path: 'permissions',
@@ -368,6 +439,7 @@ export const routes: Routes = [
           {
             path: 'dashboard',
             loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
+            canActivate: [projectContextGuard],
             data: { breadcrumb: 'Dashboard' },
           },
         ],

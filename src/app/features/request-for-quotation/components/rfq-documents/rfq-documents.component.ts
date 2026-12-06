@@ -59,6 +59,10 @@ export class RfqDocumentsComponent {
   readonly pickKey = input<'sourceDocumentId' | 'vendorDocumentId'>('sourceDocumentId');
   readonly pickLabel = input('Select from Material Requisitions');
   readonly emptyText = input('No documents yet.');
+  /** False: list, rename and remove only (the page uploads into this section itself). */
+  readonly uploadable = input(true);
+  /** File types offered by the upload button (input "accept"). */
+  readonly accept = input<string | null>(null);
   /** Rows that cannot be changed here even when the list is editable (someone else's documents). */
   readonly locked = input<(doc: RfqDocument) => boolean>(() => false);
   /** Only these rows of the section are listed here (others are shown elsewhere). */

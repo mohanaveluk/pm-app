@@ -1,0 +1,53 @@
+<div class="au-page">
+  <section class="au-card" [attr.aria-busy]="view() === 'checking'">
+    @switch (view()) {
+      @case ('checking') {
+        <div class="au-loading"><mat-spinner diameter="36" /></div>
+      }
+      @case ('invalid') {
+        <div class="au-icon au-icon--bad"><mat-icon>link_off</mat-icon></div>
+        <h1>This link is no longer valid</h1>
+        <p class="au-lead">
+          @if (mode === 'activate') {
+            Activation links work once and expire after 72 hours. Ask the administrator who authorized you to send a new invitation.
+          } @else {
+            Password reset links work once and expire after 30 minutes{{ audience === 'staff' ? ' (24 hours when your administrator sent it)' : '' }}. You can request a new one.
+          }
+        </p>
+        <div class="au-links">
+          @if (mode === 'reset') { <a [routerLink]="forgotLink">Request a new link</a> }
+          <a routerLink="/auth/login">Go to sign in</a>
+        </div>
+      }
+      @case ('done') {
+        <div class="au-icon au-icon--ok"><mat-icon>verified_user</mat-icon></div>
+        <h1>{{ mode === 'activate' ? 'Your account is active' : 'Your password has been reset' }}</h1>
+        <p class="au-lead">
+          {{ mode === 'activate' ? 'Your email is verified and your password is set.' : 'Other sessions on this account were signed out.' }}
+          Sign in with your email and new password. A confirmation email has been sent to you.
+        </p>
+        <a mat-flat-button color="primary" class="au-submit" routerLink="/auth/login">Sign in</a>
+      }
+      @default {
+        <div class="au-icon"><mat-icon>{{ mode === 'activate' ? 'how_to_reg' : 'lock_reset' }}</mat-icon></div>
+        <h1>{{ mode === 'activate' ? 'Activate your bid opening account' : 'Choose a new password' }}</h1>
+        <p class="au-lead">
+          @if (mode === 'activate') {
+            {{ firstName() ? 'Welcome, ' + firstName() + '. ' : '' }}You have been authorized to take part in opening sealed bids. Set a password to activate your account.
+          } @else {
+            Enter a new password for your {{ audience === 'staff' ? '' : 'authorized bid opener ' }}account. You cannot reuse a recent password.
+          }
+        </p>
+        @if (error()) { <div class="au-error" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div> }
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <app-password-fields [form]="form" />
+          <button mat-flat-button color="primary" class="au-submit" type="submit" [disabled]="submitting()">
+            @if (submitting()) { <mat-spinner diameter="18" /> } @else { {{ mode === 'activate' ? 'Activate account' : 'Reset password' }} }
+          </button>
+        </form>
+        <p class="au-note"><mat-icon>shield</mat-icon> This link works only once. Never share it.</p>
+        <div class="au-links"><a routerLink="/auth/login">Back to sign in</a></div>
+      }
+    }
+  </section>
+</div>

@@ -25,6 +25,7 @@ export const MANAGER_MENU: MenuItem[] = [
   { id: 'vendors-evaluation', label: 'Vendors Evaluation', icon: 'storefront', route: '/vendor-evaluation', order: 4, permission: PERMISSIONS.VENDOR_EVALUATION_VIEW },
   { id: 'purchase-orders', label: 'Purchase Orders', icon: 'receipt_long', route: '/purchase-orders', order: 5, permission: PERMISSIONS.PO_VIEW },
   { id: 'rfqs', label: 'RFQs', icon: 'request_quote', route: '/rfqs', order: 6, permission: PERMISSIONS.RFQ_VIEW },
+  { id: 'bid-opening', label: 'Bid Opening', icon: 'lock_open', route: '/bid-opening', order: 6, permission: PERMISSIONS.BID_OPENING_VIEW },
   { id: 'warehouse', label: 'Warehouse', icon: 'warehouse', route: '/warehouse', order: 7, permission: PERMISSIONS.WAREHOUSE_VIEW },
   { id: 'qa', label: 'QA / QC', icon: 'fact_check', route: '/qa', order: 8, permission: PERMISSIONS.QA_VIEW },
   { id: 'reports', label: 'Reports', icon: 'summarize', route: '/reports', order: 9, permission: PERMISSIONS.REPORTS_VIEW },

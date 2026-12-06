@@ -59,72 +59,127 @@
       <section class="dlg-section">
         <div class="dlg-activity-header">
           <h3 class="dlg-section__title">Activity Assignment</h3>
-          <button mat-stroked-button type="button" (click)="addActivityRow()">
-            <mat-icon>add</mat-icon> Add Activity
+          <span class="dlg-activity-count">{{ assignedCount() }} of {{ activities().length }} activity types assigned</span>
+        </div>
+
+        <div class="dlg-activity-toolbar">
+          <mat-form-field appearance="outline" class="dlg-activity-search" subscriptSizing="dynamic">
+            <mat-icon matPrefix>search</mat-icon>
+            <mat-label>Search activity type</mat-label>
+            <input matInput [value]="search()" (input)="search.set($any($event.target).value)" autocomplete="off" />
+            @if (search()) {
+              <button mat-icon-button matSuffix type="button" (click)="search.set('')" aria-label="Clear search">
+                <mat-icon>close</mat-icon>
+              </button>
+            }
+          </mat-form-field>
+
+          <mat-button-toggle-group [value]="show()" (change)="show.set($event.value)" hideSingleSelectionIndicator aria-label="Show">
+            <mat-button-toggle value="all">All</mat-button-toggle>
+            <mat-button-toggle value="assigned">Assigned</mat-button-toggle>
+            <mat-button-toggle value="unassigned">Not assigned</mat-button-toggle>
+          </mat-button-toggle-group>
+
+          <button mat-button type="button" (click)="clearVisible()" [disabled]="visibleActivities().length === 0"
+                  matTooltip="Remove every permission of the activity types listed">
+            <mat-icon>remove_done</mat-icon> Clear listed
           </button>
         </div>
 
-        <div class="dlg-activity-rows">
-          @for (row of activityRows.controls; track row; let i = $index) {
-            <div class="dlg-activity-row" [formGroup]="row">
-              <div class="dlg-activity-row__main">
-                <mat-form-field appearance="outline" class="dlg-activity-select">
-                  <mat-label>Activity</mat-label>
-                  <mat-select formControlName="activityId" required>
-                    @for (activity of store.availableActivities(); track activity.id) {
-                      <mat-option [value]="activity.id">
-                        {{ activity.name }} @if (activity.moduleGroup) { <span class="dlg-option-group">({{ activity.moduleGroup }})</span> }
-                      </mat-option>
-                    }
-                  </mat-select>
-                  @if (row.controls.activityId.touched && row.controls.activityId.hasError('required')) {
-                    <mat-error>Please select an Activity</mat-error>
-                  }
-                  @if (duplicateActivityIds().has(row.controls.activityId.value)) {
-                    <mat-error>Activity already selected.</mat-error>
-                  }
-                </mat-form-field>
+        @if (droppedInactive().length) {
+          <div class="dlg-activity-note">
+            <mat-icon>info</mat-icon>
+            Inactive activity types are no longer assignable and will be removed on save: {{ droppedInactive().join(', ') }}
+          </div>
+        }
 
-                <button mat-icon-button type="button" (click)="removeActivityRow(i)" matTooltip="Remove" class="dlg-activity-remove">
-                  <mat-icon>delete_outline</mat-icon>
-                </button>
-              </div>
-
-              <div class="dlg-permission-chips">
-                <mat-chip-listbox multiple aria-label="Core permissions">
+        <div class="dlg-activity-table-wrap">
+          <table class="dlg-activity-table">
+            <thead>
+              <tr>
+                <th class="col-all">
+                  <span class="sr-only">Select all actions</span>
+                </th>
+                <th class="col-activity">Activity Type</th>
+                @for (perm of corePermissions; track perm) {
+                  <th class="col-perm">
+                    <mat-checkbox
+                      [checked]="columnState(perm) === 'all'"
+                      [indeterminate]="columnState(perm) === 'some'"
+                      [disabled]="visibleActivities().length === 0"
+                      (change)="toggleColumn(perm)"
+                      [matTooltip]="'Tick / untick ' + label(perm) + ' for every activity type listed'"
+                      [attr.aria-label]="label(perm) + ' for all listed'"
+                    ></mat-checkbox>
+                    <span class="col-perm__label">{{ label(perm) }}</span>
+                  </th>
+                }
+                <th class="col-more">More</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (activity of visibleActivities(); track activity.id) {
+                <tr [class.is-assigned]="rowState(activity.id) !== 'none'">
+                  <td class="col-all">
+                    <mat-checkbox
+                      [checked]="rowState(activity.id) === 'all'"
+                      [indeterminate]="rowState(activity.id) === 'some'"
+                      (change)="toggleRow(activity.id)"
+                      [matTooltip]="rowState(activity.id) === 'all' ? 'Remove all actions' : 'Select all actions'"
+                      [attr.aria-label]="'All actions for ' + activity.name"
+                    ></mat-checkbox>
+                  </td>
+                  <td class="col-activity">
+                    <div class="act-name">{{ activity.name }}</div>
+                    <div class="act-meta">
+                      {{ activity.code }}@if (activity.moduleGroup) { · {{ activity.moduleGroup }} }
+                    </div>
+                  </td>
                   @for (perm of corePermissions; track perm) {
-                    <mat-chip-option
-                      [selected]="row.controls.permissions.value.includes(perm)"
-                      (click)="togglePermission(row, perm)"
-                    >
-                      {{ perm }}
-                    </mat-chip-option>
+                    <td class="col-perm">
+                      <mat-checkbox
+                        [checked]="has(activity.id, perm)"
+                        (change)="togglePermission(activity.id, perm)"
+                        [attr.aria-label]="label(perm) + ' ' + activity.name"
+                      ></mat-checkbox>
+                    </td>
                   }
-                </mat-chip-listbox>
-
-                <details class="dlg-more-permissions">
-                  <summary>More permissions ({{ row.controls.permissions.value.length }} selected)</summary>
-                  <mat-chip-listbox multiple aria-label="Additional permissions">
-                    @for (perm of extraPermissions; track perm) {
-                      <mat-chip-option
-                        [selected]="row.controls.permissions.value.includes(perm)"
-                        (click)="togglePermission(row, perm)"
-                      >
-                        {{ perm }}
-                      </mat-chip-option>
+                  <td class="col-more">
+                    <button mat-button type="button" class="more-btn" [matMenuTriggerFor]="moreMenu"
+                            [matTooltip]="extrasOf(activity.id).length ? extrasOf(activity.id).map(label).join(', ') : 'Export, Import, Print…'">
+                      @if (extrasOf(activity.id).length) { +{{ extrasOf(activity.id).length }} } @else { <mat-icon>more_horiz</mat-icon> }
+                    </button>
+                    <mat-menu #moreMenu="matMenu" class="dlg-more-menu">
+                      @for (perm of extraPermissions; track perm) {
+                        <div mat-menu-item (click)="$event.stopPropagation()">
+                          <mat-checkbox [checked]="has(activity.id, perm)" (change)="togglePermission(activity.id, perm)">
+                            {{ label(perm) }}
+                          </mat-checkbox>
+                        </div>
+                      }
+                    </mat-menu>
+                  </td>
+                </tr>
+              } @empty {
+                <tr class="dlg-activity-empty">
+                  <td colspan="8">
+                    @if (activities().length === 0) {
+                      No activity types are available for this organization.
+                    } @else {
+                      No activity type matches your search.
                     }
-                  </mat-chip-listbox>
-                </details>
-              </div>
-
-              @if (row.controls.permissions.touched && row.controls.permissions.hasError('required')) {
-                <div class="dlg-permission-error">
-                  <mat-icon>error_outline</mat-icon> Select at least one permission
-                </div>
+                  </td>
+                </tr>
               }
-            </div>
-          }
+            </tbody>
+          </table>
         </div>
+
+        @if (form.controls.activities.touched && assignedCount() === 0) {
+          <div class="dlg-permission-error">
+            <mat-icon>error_outline</mat-icon> Assign at least one action to an activity type
+          </div>
+        }
       </section>
     </form>
   }

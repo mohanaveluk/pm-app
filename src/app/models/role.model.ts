@@ -7,7 +7,9 @@ export type AppRole =
   | 'ProcurementManager'
   | 'QAManager'
   | 'WarehouseManager'
-  | 'User';
+  | 'User'
+  // External authorized participant in sealed bid openings (Bid Opening Authorizers).
+  | 'BidOpener';
 
 export const APP_ROLES: AppRole[] = [
   'SuperAdmin',
@@ -19,6 +21,7 @@ export const APP_ROLES: AppRole[] = [
   'QAManager',
   'WarehouseManager',
   'User',
+  'BidOpener',
 ];
 
 export const ROLE_LABELS: Record<AppRole, string> = {
@@ -31,6 +34,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   QAManager: 'QA/QC Manager',
   WarehouseManager: 'Warehouse Manager',
   User: 'Regular User',
+  BidOpener: 'Authorized Bid Opener',
 };
 
 /** Legacy role values that predate the full 9-role model. */

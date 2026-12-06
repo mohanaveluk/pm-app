@@ -7,6 +7,7 @@ export interface ProfileMenuItem {
 }
 
 const ADMIN_PROFILE_MENU: ProfileMenuItem[] = [
+  { label: 'Switch Project', icon: 'swap_horiz', route: '/select-project' },
   { label: 'Organization Settings', icon: 'domain', route: '/admin/organization/profile' },
   { label: 'Manage Users', icon: 'group', route: '/admin/users' },
   { label: 'System Settings', icon: 'settings', route: '/admin/settings/application' },
@@ -20,6 +21,7 @@ const ADMIN_PROFILE_MENU: ProfileMenuItem[] = [
 ];
 
 const USER_PROFILE_MENU: ProfileMenuItem[] = [
+  { label: 'Switch Project', icon: 'swap_horiz', route: '/select-project' },
   { label: 'My Profile', icon: 'person', route: '/profile' },
   { label: 'My Tasks', icon: 'task', route: '/my-tasks' },
   { label: 'My Approvals', icon: 'fact_check', route: '/my-approvals' },
@@ -28,7 +30,13 @@ const USER_PROFILE_MENU: ProfileMenuItem[] = [
   { label: 'Help', icon: 'help_outline', route: '/support' },
 ];
 
+const BID_OPENER_PROFILE_MENU: ProfileMenuItem[] = [
+  { label: 'Account Security', icon: 'shield_lock', route: '/authorized-user/security' },
+  { label: 'Preferences', icon: 'tune', route: '/preferences' },
+];
+
 /** Profile-menu contents are data-driven off role — one template renders whichever list comes back. */
 export function buildProfileMenuItems(role: AppRole): ProfileMenuItem[] {
+  if (role === 'BidOpener') return BID_OPENER_PROFILE_MENU;
   return role === 'SuperAdmin' || role === 'OrganizationAdmin' ? ADMIN_PROFILE_MENU : USER_PROFILE_MENU;
 }

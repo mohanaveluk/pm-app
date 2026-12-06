@@ -1,9 +1,9 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewContainerRef, computed, inject, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, ViewContainerRef, computed, inject, signal,
 } from '@angular/core';
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { lastValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -16,18 +16,18 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatRadioModule } from '@angular/material/radio';
+import { MatRadioGroup, MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { PermissionService } from '../../../core/rbac/permission.service';
+import { PERMISSIONS } from '../../../core/rbac/permissions.const';
 import { RequisitionHistoryComponent } from '../../material-requisition/components/requisition-history/requisition-history.component';
-import { ProjectService } from '../../project/services/project.service';
-import { ProjectOption } from '../../project/models/project.model';
-import { ClientService } from '../../client/services/client.service';
-import { ClientOption } from '../../client/models/client.model';
+import { ProjectContextService } from '../../../core/project-context/project-context.service';
+import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
 import { RfqService } from '../services/rfq.service';
 import { RfqDocumentsComponent, RfqPickableDocument } from '../components/rfq-documents/rfq-documents.component';
 import { RfqDeviationTableComponent } from '../components/rfq-deviation-table/rfq-deviation-table.component';
@@ -37,13 +37,15 @@ import { RfqMaterialPickerComponent, RfqMaterialPickerData } from '../components
 import {
   COMMERCIAL_FIELDS, RFQ_ADDITIONAL_QUALIFICATION_HINT, RFQ_DEFAULT_CHECKLIST, RFQ_EMAIL_STATUS_LABELS, RFQ_NDA_LABELS,
   RFQ_NO_BALANCE_MESSAGE, RFQ_NUMBER_PATTERN, RFQ_STATUS_HINTS,
-  RfqItemSource, RfqMaterialOption,
+  FILE_UPLOAD_TYPE_HINT, PURCHASE_ORDER_SOURCE_HINT, RFQ_ITEM_SOURCE_LABELS, RfqItemSource, RfqMaterialListRow, RfqMaterialOption,
   RFQ_VENDOR_STATUS_LABELS, Rfq, RfqChecklistItem, RfqCompliance, RfqDeviation, RfqDocument, RfqDocumentSection,
   RfqEmailStatus, RfqNdaScope, RfqPermissions, RfqRequisitionOption, RfqSaveRequest, RfqShareResult, RfqSourceDeviation,
   RfqSourceDocument, RfqSourceItem, RfqStatus, RfqTextField, RfqTextFields, RfqVendorOption, RfqVendorResponse,
   RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, fromIsoDay, rfqStatusLabel, toIsoDay, today,
 } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
+import { AuthService } from '../../../services';
+import { RfqAccessHistoryDialogComponent, RfqAccessHistoryDialogData } from '../components/rfq-access-history-dialog/rfq-access-history-dialog.component';
 
 type Mode = 'create' | 'edit' | 'view';
 
@@ -85,11 +87,20 @@ interface ScheduleRow {
 }
 
 const masterKey = (materialId: string): string => `M:${materialId}`;
+/** An uploaded material list line has no material: a key of its own. */
+let uploadSeq = 0;
+const uploadKey = (id?: string | null): string => `U:${id ?? `new-${++uploadSeq}`}`;
+/** Lines whose quantity the buyer types (no requisition balance). */
+const isFreeLine = (source: RfqItemSource): boolean => source !== 'MATERIAL_REQUISITION';
+/** Who may read the RFQ access history (mirrors pm-api RFQ_AUDIT_READER_ROLES). */
+const AUDIT_READER_ROLES = ['OrganizationAdmin', 'SuperAdmin'];
+const MATERIAL_LIST_ACCEPT = '.xlsx,.csv,.pdf';
+const PDF_LUMP_SUM_UOM = 'LOT';
 
 /** Tab order (indexes used to jump between tabs). */
 export const RFQ_TABS = {
   letter: 0, instructions: 1, scope: 2, technical: 3, drawings: 4, commercial: 5, schedule: 6, vendors: 7,
-  qualification: 8, checklist: 9, compliance: 10, deviation: 11, review: 12,
+  qualification: 8, compliance: 9, deviation: 10, checklist: 11, review: 12,
 } as const;
 
 const BUYER_SECTIONS: RfqDocumentSection[] = [
@@ -138,19 +149,18 @@ const num = (v: string): number | null => {
   imports: [
     DatePipe, DecimalPipe, NgTemplateOutlet, MatButtonModule, MatCheckboxModule, MatChipsModule, MatDatepickerModule,
     MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatProgressSpinnerModule, MatRadioModule,
-    MatSelectModule, MatSlideToggleModule, MatTabsModule, MatTooltipModule,
+    MatSelectModule, MatSlideToggleModule, MatTabsModule, MatTooltipModule, RouterLink,
     RfqDocumentsComponent, RfqDeviationTableComponent, RfqVendorPickerComponent, RequisitionHistoryComponent,
   ],
   providers: [provideNativeDateAdapter()],
   templateUrl: './rfq-workspace.component.html',
   styleUrls: ['../components/rfq-grid.shared.scss', './rfq-workspace.component.scss'],
 })
-export class RfqWorkspaceComponent implements OnInit {
+export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly service = inject(RfqService);
-  private readonly projectService = inject(ProjectService);
-  private readonly clientService = inject(ClientService);
+  private readonly projectContext = inject(ProjectContextService);
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
@@ -161,6 +171,8 @@ export class RfqWorkspaceComponent implements OnInit {
   protected readonly scopeFields = SCOPE_FIELDS;
   protected readonly technicalFields = TECHNICAL_FIELDS;
   protected readonly commercialFields = COMMERCIAL_FIELDS;
+  /** Sealed-bid banner link: the Bid Opening screen (the API decides what the user may do there). */
+  protected readonly canBidOpen = inject(PermissionService).hasPermission(PERMISSIONS.BID_OPENING_VIEW);
   protected readonly ndaOptions = Object.entries(RFQ_NDA_LABELS).map(([value, label]) => ({ value: value as RfqNdaScope, label }));
   protected readonly minDate = today();
   protected readonly minDay = fromIsoDay(today());
@@ -185,15 +197,14 @@ export class RfqWorkspaceComponent implements OnInit {
   protected readonly contact = signal<{ name: string | null; email: string | null; phone: string | null }>({ name: null, email: null, phone: null });
 
   // Editor sources
-  protected readonly projects = signal<ProjectOption[]>([]);
-  protected readonly clients = signal<ClientOption[]>([]);
+  /** The project chosen in the header: a new RFQ belongs to it (read-only here). */
+  protected readonly activeProject = this.projectContext.active;
   protected readonly vendorOptions = signal<RfqVendorOption[]>([]);
   protected readonly vendorsLoading = signal(false);
   protected readonly requisitionOptions = signal<RfqRequisitionOption[]>([]);
   protected readonly sourceDocuments = signal<RfqSourceDocument[]>([]);
   protected readonly sourceDeviations = signal<RfqSourceDeviation[]>([]);
   protected readonly contentLoading = signal(false);
-  protected readonly projectSearch = signal('');
   protected readonly requisitionSearch = signal('');
   /**
    * RFQ Letter: where the price-schedule materials come from — the one source
@@ -246,15 +257,15 @@ export class RfqWorkspaceComponent implements OnInit {
 
   // ── Derived ──────────────────────────────────────────────────────
 
-  protected readonly selectedProject = computed(() => this.projects().find((p) => p.id === this.header().projectId) ?? null);
-
-  protected readonly visibleProjects = computed(() => {
-    const term = this.projectSearch().trim().toLowerCase();
-    const list = this.projects();
-    return term ? list.filter((p) => `${p.code} ${p.projectName} ${p.clientName ?? ''}`.toLowerCase().includes(term)) : list;
+  /** A saved RFQ shows its own project; a new one the active project's. */
+  protected readonly projectCodeText = computed(() => this.rfq()?.projectCode ?? this.activeProject()?.projectCode ?? '—');
+  protected readonly projectNameText = computed(() => this.rfq()?.projectName ?? this.activeProject()?.projectName ?? '—');
+  protected readonly clientText = computed(() => {
+    const r = this.rfq();
+    return (r ? r.clientName : this.activeProject()?.clientName) || '—';
   });
 
-  /** Every approved requisition (one project per RFQ: others are shown but cannot be added). */
+  /** Approved requisitions of the RFQ's project (the API returns the active project's only). */
   protected readonly visibleRequisitions = computed(() => {
     const term = this.requisitionSearch().trim().toLowerCase();
     const projectId = this.header().projectId;
@@ -289,9 +300,20 @@ export class RfqWorkspaceComponent implements OnInit {
   protected readonly scheduleRows = computed(() => this.schedule().map((r) => ({
     ...r,
     over: r.source === 'MATERIAL_REQUISITION' && r.balance != null && r.rfqQuantity != null && r.rfqQuantity > r.balance + 1e-9,
-    missingQty: r.source === 'MATERIAL_MASTER' && !(r.rfqQuantity != null && r.rfqQuantity > 0),
+    missingQty: isFreeLine(r.source) && !(r.rfqQuantity != null && r.rfqQuantity > 0),
   })));
   protected readonly masterLineCount = computed(() => this.schedule().filter((r) => r.source === 'MATERIAL_MASTER').length);
+  protected readonly uploadLineCount = computed(() => this.schedule().filter((r) => r.source === 'FILE_UPLOAD').length);
+  protected readonly materialListCount = computed(() => this.documents().filter((d) => d.section === 'MATERIAL_LIST').length);
+  protected readonly sourceLabels = RFQ_ITEM_SOURCE_LABELS;
+  protected readonly purchaseOrderHint = PURCHASE_ORDER_SOURCE_HINT;
+  protected readonly fileUploadHint = FILE_UPLOAD_TYPE_HINT;
+  protected readonly materialListAccept = MATERIAL_LIST_ACCEPT;
+  protected readonly readingList = signal(false);
+  /** Upload File needs a Budgetary RFQ. */
+  protected readonly uploadAllowed = computed(() => this.header().ndaScope === 'BUDGETARY');
+  /** Access history: administrators of the organization (the API checks again). */
+  protected readonly canSeeAccessHistory = AUDIT_READER_ROLES.includes(inject(AuthService).role());
   /** Requisition lines hidden because nothing is left to quote (and they are not on this RFQ). */
   protected readonly hiddenClosedLines = signal(0);
   protected readonly includedLines = computed(() => this.scheduleRows().filter((r) => (r.rfqQuantity ?? 0) > 0));
@@ -347,6 +369,11 @@ export class RfqWorkspaceComponent implements OnInit {
     if (!h.subject?.trim()) out.push('Enter the subject (RFQ Letter)');
     if (this.materialSource() === 'MATERIAL_REQUISITION' && !this.requisitionIds().length) out.push('Select at least one material requisition (RFQ Letter)');
     if (this.materialSource() === 'MATERIAL_MASTER' && !this.masterLineCount()) out.push('Add materials from the Material Master (Price Schedule)');
+    if (this.materialSource() === 'FILE_UPLOAD') {
+      if (h.ndaScope !== 'BUDGETARY') out.push(FILE_UPLOAD_TYPE_HINT);
+      if (!this.uploadLineCount()) out.push('Upload the material list (RFQ Letter → Materials)');
+    }
+    if (this.materialSource() === 'PURCHASE_ORDER') out.push(PURCHASE_ORDER_SOURCE_HINT);
     if (!this.includedLines().length) out.push('Add at least one item with an RFQ quantity (Price Schedule)');
     return [...out, ...this.buyerIssues()];
   });
@@ -389,12 +416,14 @@ export class RfqWorkspaceComponent implements OnInit {
     try {
       const [defaults] = await Promise.all([lastValueFrom(this.service.getDefaults()), this.loadBuyerSources()]);
       const d = defaults.data;
+      const project = this.activeProject();
       this.header.update((h) => ({
-        ...h, subject: d.subject, content: d.content, instructionsToBidders: d.instructionsToBidders, rfqNumber: d.nextRfqNumber ?? '',
+        ...h, projectId: project?.projectId ?? null, clientId: project?.clientId ?? null, subject: d.subject, content: d.content, instructionsToBidders: d.instructionsToBidders, rfqNumber: d.nextRfqNumber ?? '',
       }));
       this.suggestedRfqNumber.set(d.nextRfqNumber || null);
       this.contact.set({ name: d.contactName, email: d.contactEmail, phone: d.contactPhone });
       await this.loadRequisitionOptions();
+      this.markClean();
     } catch (err) {
       this.loadError.set(this.messageOf(err, 'Unable to start a new RFQ.'));
     } finally {
@@ -417,6 +446,7 @@ export class RfqWorkspaceComponent implements OnInit {
         await this.loadRequisitionOptions();
         await this.loadContent(true);
       }
+      this.markClean();
     } catch (err) {
       this.loadError.set(this.messageOf(err, 'Unable to load the RFQ.'));
     } finally {
@@ -444,7 +474,7 @@ export class RfqWorkspaceComponent implements OnInit {
     this.schedule.set(rfq.items.map((i): ScheduleRow => {
       const source: RfqItemSource = i.source ?? (i.requisitionItemId ? 'MATERIAL_REQUISITION' : 'MATERIAL_MASTER');
       return {
-        key: source === 'MATERIAL_MASTER' ? masterKey(i.materialId ?? i.id) : i.requisitionItemId!, id: i.id, source,
+        key: source === 'MATERIAL_MASTER' ? masterKey(i.materialId ?? i.id) : source === 'FILE_UPLOAD' ? uploadKey(i.id) : i.requisitionItemId!, id: i.id, source,
         requisitionItemId: i.requisitionItemId, materialId: i.materialId, requisitionId: i.requisitionId, mrNumber: i.mrNumber,
         lineNumber: source === 'MATERIAL_MASTER' ? null : i.lineNumber,
         itemCode: i.itemCode, description: i.description, uom: i.uom, mrQuantity: i.mrQuantity,
@@ -462,13 +492,7 @@ export class RfqWorkspaceComponent implements OnInit {
   private async loadBuyerSources(): Promise<void> {
     this.vendorsLoading.set(true);
     try {
-      const [projects, clients, vendors] = await Promise.all([
-        lastValueFrom(this.projectService.getActiveProjects()),
-        lastValueFrom(this.clientService.getActiveClients()),
-        lastValueFrom(this.service.getVendorOptions()),
-      ]);
-      this.projects.set(projects.data ?? []);
-      this.clients.set(clients.data ?? []);
+      const vendors = await lastValueFrom(this.service.getVendorOptions());
       const fresh = new Map((vendors.data ?? []).map((v) => [v.id, v]));
       for (const v of this.vendorOptions()) if (!fresh.has(v.id)) fresh.set(v.id, v);
       this.vendorOptions.set([...fresh.values()].sort((a, b) => a.vendorName.localeCompare(b.vendorName)));
@@ -477,7 +501,7 @@ export class RfqWorkspaceComponent implements OnInit {
     }
   }
 
-  /** Every approved requisition the buyer can see (all projects). */
+  /** The approved requisitions of the active project. */
   private async loadRequisitionOptions(): Promise<void> {
     try {
       this.requisitionOptions.set((await lastValueFrom(this.service.getRequisitionOptions(null, undefined, this.rfq()?.id ?? null))).data ?? []);
@@ -536,7 +560,7 @@ export class RfqWorkspaceComponent implements OnInit {
       }];
     });
     this.hiddenClosedLines.set(hidden);
-    const fromMaster = this.schedule().filter((r) => r.source === 'MATERIAL_MASTER');
+    const fromMaster = this.schedule().filter((r) => isFreeLine(r.source));
     // A requisition now brings a material that was picked from the master: the master line goes.
     const mrMaterials = new Set(fromRequisitions.map((r) => r.materialId).filter(Boolean));
     const clashing = fromMaster.filter((r) => r.materialId && mrMaterials.has(r.materialId));
@@ -589,31 +613,56 @@ export class RfqWorkspaceComponent implements OnInit {
   // ── Buyer edits ──────────────────────────────────────────────────
 
   protected patch(p: Partial<HeaderState>): void { this.header.update((h) => ({ ...h, ...p })); }
+
+  protected readonly sealedBidRule = 'Sealed Bid is allowed only for Commercial or Technical and Commercial RFQs.';
+  /** Mirrors pm-api SEALED_BID_TYPES (the API enforces it on save and issue). */
+  protected sealedAllowed(type: RfqNdaScope | null): boolean { return !type || type === 'COMMERCIAL' || type === 'TECHNICAL_AND_COMMERCIAL'; }
+
+  /** A sealed bid offers only the priced types (the others are disabled). */
+  protected typeDisabled(type: RfqNdaScope): boolean { return this.header().sealedBid && !this.sealedAllowed(type); }
+
+  /** Ticking Sealed bid on a Technical / Budgetary RFQ clears the type (choose Commercial or Technical and Commercial). */
+  protected async onSealedBid(checked: boolean): Promise<void> {
+    const h = this.header();
+    if (checked && h.ndaScope && !this.sealedAllowed(h.ndaScope)) {
+      if (this.materialSource() === 'FILE_UPLOAD'
+        && !(await this.dropOtherSources('MATERIAL_REQUISITION', 'Use Sealed Bid?', 'A sealed bid cannot be Budgetary, and an uploaded material list is only for Budgetary RFQs. '))) {
+        this.header.update((x) => ({ ...x }));
+        return;
+      }
+      if (this.materialSource() === 'FILE_UPLOAD') this.materialSource.set('MATERIAL_REQUISITION');
+      this.patch({ sealedBid: true, ndaScope: null });
+      this.toast(`${RFQ_NDA_LABELS[h.ndaScope]} cannot be a sealed bid — choose Commercial or Technical and Commercial.`);
+      return;
+    }
+    this.patch({ sealedBid: checked });
+  }
+
+  /** Choosing a type: a sealed bid keeps to the priced types; leaving Budgetary drops an uploaded material list. */
+  protected async onRfqType(type: RfqNdaScope, group: MatRadioGroup): Promise<void> {
+    const h = this.header();
+    if (type !== 'BUDGETARY' && this.materialSource() === 'FILE_UPLOAD') {
+      const ok = await this.dropOtherSources('MATERIAL_REQUISITION', `Change the RFQ Type to ${RFQ_NDA_LABELS[type]}?`,
+        'An uploaded material list is only for Budgetary RFQs, so the material source goes back to Material Requisition. ');
+      if (!ok) { group.value = h.ndaScope; return; }
+      this.materialSource.set('MATERIAL_REQUISITION');
+    }
+    if (!h.sealedBid || this.sealedAllowed(type)) { this.patch({ ndaScope: type }); return; }
+    const ok = await this.confirm({
+      title: 'Turn off Sealed Bid?', icon: 'lock_open', color: 'primary', confirmText: 'Turn off Sealed Bid', cancelText: 'Keep current type',
+      message: `${this.sealedBidRule} Choosing ${RFQ_NDA_LABELS[type]} turns Sealed Bid off for this RFQ.`,
+    });
+    if (ok) this.patch({ ndaScope: type, sealedBid: false });
+    else group.value = h.ndaScope;
+  }
   protected text(key: RfqTextField): string { return this.header()[key] ?? ''; }
   protected setText(key: RfqTextField, value: string): void { this.patch({ [key]: value } as Partial<HeaderState>); }
   protected onBidClosing(date: Date | null): void { this.patch({ bidClosingDate: toIsoDay(date) }); }
 
-  protected async onProjectChange(projectId: string | null): Promise<void> {
-    if (!projectId || projectId === this.header().projectId) return;
-    const project = this.projects().find((p) => p.id === projectId);
-    // Requisitions belong to one project: changing it keeps only that project's requisitions.
-    this.patch({ projectId, clientId: project?.clientId ?? null });
-    const keep = this.requisitionIds().filter((id) => this.requisitionOptions().find((o) => o.id === id)?.projectId === projectId);
-    if (keep.length !== this.requisitionIds().length) {
-      this.requisitionIds.set(keep);
-      await this.loadContent();
-    }
-  }
-
   protected async onRequisitionsChange(ids: Array<string | null | undefined>): Promise<void> {
     const options = new Map(this.requisitionOptions().map((o) => [o.id, o]));
     let clean = ids.filter((v): v is string => !!v && options.has(v));
-    // The first requisition chosen sets the project; requisitions of other projects are not allowed.
-    if (!this.header().projectId && clean.length) {
-      const first = options.get(clean[0])!;
-      const project = this.projects().find((p) => p.id === first.projectId);
-      this.patch({ projectId: first.projectId, clientId: project?.clientId ?? null });
-    }
+    // One project per RFQ: the RFQ's own (the active project for a new one).
     const projectId = this.header().projectId;
     const before = clean.length;
     clean = clean.filter((id) => options.get(id)!.projectId === projectId);
@@ -692,7 +741,9 @@ export class RfqWorkspaceComponent implements OnInit {
       ndaScope: h.ndaScope,
       vendorIds: this.vendorIds(),
       requisitionIds: this.requisitionIds(),
-      items: this.includedLines().filter((r) => r.source === this.materialSource()).map((r) => (r.source === 'MATERIAL_MASTER'
+      items: this.includedLines().filter((r) => r.source === this.materialSource()).map((r) => (r.source === 'FILE_UPLOAD'
+        ? { source: r.source, itemCode: r.itemCode || null, description: r.description, uom: r.uom, rfqQuantity: r.rfqQuantity! }
+        : r.source === 'MATERIAL_MASTER'
         ? { source: r.source, materialId: r.materialId, rfqQuantity: r.rfqQuantity! }
         : { source: r.source, requisitionItemId: r.requisitionItemId, rfqQuantity: r.rfqQuantity! })),
       compliances: this.complianceRequest(),
@@ -731,11 +782,13 @@ export class RfqWorkspaceComponent implements OnInit {
         : (await lastValueFrom(this.service.create(request))).data;
       this.applyRfq(saved);
       this.attempted.set(false);
+      this.markClean();
       if (!current) {
         this.mode.set('edit');
         void this.router.navigate(['/rfqs', saved.id, 'edit'], { replaceUrl: true });
       }
       if (this.buyerEditable()) await this.loadContent(true);
+      this.markClean();
       if (!quiet) this.toast(current ? 'RFQ saved' : `RFQ ${saved.rfqNumber} saved as a draft`);
       return saved;
     } catch (err) {
@@ -774,6 +827,7 @@ export class RfqWorkspaceComponent implements OnInit {
     this.saving.set(true);
     try {
       const issued = (await lastValueFrom(this.service.issue(saved.id))).data;
+      this.release();
       this.toast(`RFQ ${issued.rfqNumber} Rev ${issued.revisionNo} issued — emailing ${n} vendor${n === 1 ? '' : 's'}`);
       void this.router.navigate(['/rfqs', issued.id], { queryParams: { tab: 'vendors' } });
     } catch (err) {
@@ -824,6 +878,7 @@ export class RfqWorkspaceComponent implements OnInit {
     this.saving.set(true);
     try {
       const created = (await lastValueFrom(this.service.createRevision(rfq.id))).data;
+      this.release();
       this.toast(`Rev ${created.revisionNo} created as a draft`);
       await this.router.navigate(['/rfqs', created.id, 'edit']);
       this.mode.set('edit');
@@ -937,42 +992,133 @@ export class RfqWorkspaceComponent implements OnInit {
    * dropped silently: the buyer confirms first (requisitions, their lines,
    * compliance items and documents — or the Material Master lines — go).
    */
-  protected async onMaterialSourceChange(next: RfqItemSource): Promise<void> {
+  protected async onMaterialSourceChange(next: RfqItemSource, group?: MatRadioGroup): Promise<void> {
     const previous = this.materialSource();
     if (next === previous) return;
+    if (next === 'PURCHASE_ORDER' || (next === 'FILE_UPLOAD' && !this.uploadAllowed())) {
+      if (group) group.value = previous;
+      this.toast(next === 'PURCHASE_ORDER' ? PURCHASE_ORDER_SOURCE_HINT : FILE_UPLOAD_TYPE_HINT, true);
+      return;
+    }
     this.materialSource.set(next);
-    const toMaster = next === 'MATERIAL_MASTER';
-    const mrCount = this.requisitionIds().length;
-    const mrLines = this.schedule().filter((r) => r.source === 'MATERIAL_REQUISITION').length;
-    const masterLines = this.masterLineCount();
-    const losing = toMaster ? mrCount + mrLines : masterLines;
-    if (losing) {
+    if (!(await this.dropOtherSources(next, `Switch the material source to ${RFQ_ITEM_SOURCE_LABELS[next]}?`))) {
+      this.materialSource.set(previous);
+      if (group) group.value = previous;
+    }
+  }
+
+  /**
+   * Removes what the other material sources brought (requisitions with their
+   * lines, compliance items and documents; Material Master lines; the uploaded
+   * material list and its lines) after the buyer confirms. False = cancelled.
+   */
+  private async dropOtherSources(keep: RfqItemSource, title: string, reason = ''): Promise<boolean> {
+    const mrCount = keep === 'MATERIAL_REQUISITION' ? 0 : this.requisitionIds().length;
+    const lost = this.schedule().filter((r) => r.source !== keep);
+    const listDocs = keep === 'FILE_UPLOAD' ? 0 : this.materialListCount();
+    const parts = [
+      mrCount ? `${mrCount} material requisition${mrCount === 1 ? '' : 's'} (with the compliance items and documents brought from them)` : '',
+      lost.length ? `${lost.length} item${lost.length === 1 ? '' : 's'} on the Price Schedule` : '',
+      listDocs ? `${listDocs} uploaded material list file${listDocs === 1 ? '' : 's'}` : '',
+    ].filter(Boolean);
+    if (parts.length) {
       const ok = await this.confirm({
-        title: `Switch the material source to ${toMaster ? 'Material Master' : 'Material Requisition'}?`,
-        message: toMaster
-          ? `The ${mrCount} selected material requisition${mrCount === 1 ? '' : 's'} and ${mrLines} item${mrLines === 1 ? '' : 's'} on the Price Schedule `
-            + '(with the compliance items and documents brought from them) will be removed. The RFQ will quote materials picked from the Material Master.'
-          : `The ${masterLines} Material Master item${masterLines === 1 ? '' : 's'} on the Price Schedule will be removed. `
-            + 'The RFQ will quote lines of approved Material Requisitions.',
-        confirmText: 'Switch and remove',
-        cancelText: 'Keep current source',
-        color: 'warn',
-        icon: 'swap_horiz',
+        title, icon: 'swap_horiz', color: 'warn', confirmText: 'Switch and remove', cancelText: 'Keep current source',
+        message: `${reason}The ${parts.join(', ')} will be removed. The RFQ will quote materials from ${RFQ_ITEM_SOURCE_LABELS[keep]}.`,
       });
-      if (!ok) {
-        this.materialSource.set(previous);
-        return;
-      }
+      if (!ok) return false;
     }
-    if (toMaster) {
-      if (mrCount || mrLines) {
-        this.requisitionIds.set([]);
-        this.schedule.update((rows) => rows.filter((r) => r.source === 'MATERIAL_MASTER'));
-        await this.loadContent();
-      }
-    } else {
-      this.schedule.update((rows) => rows.filter((r) => r.source === 'MATERIAL_REQUISITION'));
+    this.schedule.update((rows) => rows.filter((r) => r.source === keep));
+    if (listDocs) this.documents.update((docs) => docs.filter((d) => d.section !== 'MATERIAL_LIST'));
+    if (mrCount) {
+      this.requisitionIds.set([]);
+      await this.loadContent();
     }
+    return true;
+  }
+
+  // ── Upload File (Budgetary RFQs) ─────────────────────────────────
+
+  /**
+   * Excel / CSV: the API reads the lines (Item Code, Description, UOM,
+   * Quantity) and the file is attached as the material list. PDF: attached as
+   * the material list, with one lump-sum line for the vendor to price.
+   */
+  protected async onMaterialListFiles(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length || !this.uploadAllowed()) return;
+    this.readingList.set(true);
+    try {
+      for (const file of files) await this.readMaterialList(file);
+    } finally {
+      this.readingList.set(false);
+    }
+  }
+
+  private async readMaterialList(file: File): Promise<void> {
+    const name = file.name.toLowerCase();
+    const pdf = name.endsWith('.pdf');
+    if (!pdf && !name.endsWith('.xlsx') && !name.endsWith('.csv')) {
+      this.toast(`${file.name}: upload an Excel (.xlsx), CSV or PDF file`, true);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      this.toast(`${file.name} is larger than 5 MB`, true);
+      return;
+    }
+    try {
+      let rows: RfqMaterialListRow[] = [];
+      let skipped: string[] = [];
+      if (!pdf) {
+        const parsed = (await lastValueFrom(this.service.parseMaterialList(file))).data;
+        rows = parsed.items;
+        skipped = parsed.errors;
+        if (!rows.length) {
+          this.toast(`${file.name}: no materials could be read. ${skipped.slice(0, 3).join('; ')}`, true);
+          return;
+        }
+      }
+      const url = (await lastValueFrom(this.service.uploadDocument(file))).url;
+      this.documents.update((docs) => [...docs, {
+        section: 'MATERIAL_LIST' as RfqDocumentSection, documentName: file.name.replace(/\.[^.]+$/, ''), documentUrl: url, fileName: file.name,
+        mimeType: file.type || null, fileSizeBytes: file.size, sourceRequisitionId: null, sourceDocumentId: null,
+        sourceMrNumber: null, vendorDocumentId: null,
+      }]);
+      const lines = pdf
+        // A PDF cannot be read line by line: one lump-sum line, unless lines are already there.
+        ? (this.uploadLineCount() ? [] : [{ itemCode: null, description: `Budgetary quotation as per the attached material list (${file.name})`, uom: PDF_LUMP_SUM_UOM, quantity: 1 }])
+        : rows;
+      this.schedule.update((list) => [...list, ...lines.map((r): ScheduleRow => ({
+        key: uploadKey(), id: null, source: 'FILE_UPLOAD', requisitionItemId: null, materialId: null, requisitionId: null,
+        mrNumber: null, lineNumber: null, itemCode: r.itemCode ?? '', description: r.description, uom: r.uom, mrQuantity: null,
+        stockOnHand: null, quotedElsewhere: null, ordered: null, draftQty: null, balance: null, rfqQuantity: r.quantity,
+      }))]);
+      const added = lines.length ? ` — ${lines.length} line${lines.length === 1 ? '' : 's'} added to the Price Schedule` : '';
+      if (skipped.length) {
+        this.toast(`${file.name}${added}. ${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped: ${skipped.slice(0, 3).join('; ')}${skipped.length > 3 ? '…' : ''}`, true);
+      } else {
+        this.toast(`${file.name} attached${added}.`);
+      }
+    } catch (err) {
+      this.toast(this.messageOf(err, `Unable to read ${file.name}.`), true);
+    }
+  }
+
+  protected setUploadText(key: string, field: 'itemCode' | 'description' | 'uom', value: string): void {
+    this.schedule.update((rows) => rows.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+  }
+
+  // ── Access history (administrators) ──────────────────────────────
+
+  protected openAccessHistory(): void {
+    const rfq = this.rfq();
+    if (!rfq) return;
+    this.dialog.open<RfqAccessHistoryDialogComponent, RfqAccessHistoryDialogData>(RfqAccessHistoryDialogComponent, {
+      data: { rfqId: rfq.id, rfqNumber: rfq.rfqNumber, sealedBid: rfq.sealedBid },
+      width: '1100px', maxWidth: '96vw', autoFocus: false,
+    });
   }
 
   // ── Price schedule: requisition line selection ───────────────────
@@ -1012,6 +1158,46 @@ export class RfqWorkspaceComponent implements OnInit {
   protected edit(): void {
     const rfq = this.rfq();
     if (rfq) void this.router.navigate(['/rfqs', rfq.id, 'edit']).then(() => { this.mode.set('edit'); void this.load(rfq.id); });
+  }
+
+  // ── Unsaved changes ──────────────────────────────────────────────
+
+  /** What a save would send, as text; null when nothing here can be edited. */
+  private snapshot(): string | null {
+    if (this.buyerEditable()) return JSON.stringify(this.buyerRequest());
+    if (this.complianceEditable()) return JSON.stringify(this.complianceRequest());
+    return null;
+  }
+
+  /** The editor now matches what is saved (or what was loaded). */
+  private markClean(): void { this.baseline = this.snapshot(); }
+
+  /** Stops protecting the editor (the work was handed to the server, e.g. issued). */
+  private release(): void { this.baseline = null; }
+
+  private baseline: string | null = null;
+
+  hasUnsavedChanges(): boolean {
+    if (this.baseline === null || this.saving()) return false;
+    const now = this.snapshot();
+    return now !== null && now !== this.baseline;
+  }
+
+  /** Leaving the editor (another page, or switching project in the header) with unsaved work asks first. */
+  async canDeactivate(): Promise<boolean> {
+    if (!this.hasUnsavedChanges()) return true;
+    const leave = await this.confirm({
+      title: 'Discard unsaved changes?',
+      message: 'This RFQ has changes that are not saved. If you leave now they are lost.',
+      confirmText: 'Discard changes', cancelText: 'Stay on this RFQ', color: 'warn', icon: 'warning',
+    });
+    if (leave) this.release();
+    return leave;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) event.preventDefault();
   }
 
   // ── Helpers ──────────────────────────────────────────────────────

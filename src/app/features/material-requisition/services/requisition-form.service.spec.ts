@@ -1,7 +1,9 @@
 import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { ProjectService } from '../../project/services/project.service';
+import { signal } from '@angular/core';
+import { ProjectContextService } from '../../../core/project-context/project-context.service';
+import { ActiveProject } from '../../../core/project-context/project-context.model';
 import { MaterialCategoryService } from '../../material-category/services/material-category.service';
 import { MaterialGroupService } from '../../material-group/services/material-group.service';
 import { UnitOfMeasurementService } from '../../unit-of-measurement/services/unit-of-measurement.service';
@@ -20,12 +22,17 @@ const VALVE: RequisitionCandidate = {
   groupName: null, uom: 'EA', stockOnHand: 0, referenceQty: null,
 };
 
-function setup() {
+const ACTIVE: ActiveProject = {
+  organizationId: 'o-1', userId: 'u-1', projectId: 'p-1', projectCode: '0001', projectName: 'Anthur Pharma', projectStatus: 'ACTIVE',
+  clientId: 'c-1', clientName: 'Anthur Ltd', clientCode: '0001',
+};
+
+function setup(opts: { active?: ActiveProject | null; wbs?: (id: string) => unknown } = {}) {
   TestBed.configureTestingModule({
     providers: [
       RequisitionFormService,
-      { provide: MaterialRequisitionService, useValue: { getWbsCostCodes: () => of({ data: [] }) } },
-      { provide: ProjectService, useValue: { getActiveProjects: () => of({ data: [] }) } },
+      { provide: MaterialRequisitionService, useValue: { getWbsCostCodes: opts.wbs ?? (() => of({ data: [] })) } },
+      { provide: ProjectContextService, useValue: { active: signal(opts.active ?? null).asReadonly() } },
       { provide: MaterialCategoryService, useValue: { getActiveMaterialCategories: () => of({ data: [] }) } },
       { provide: MaterialGroupService, useValue: { getActiveMaterialGroups: () => of({ data: [] }) } },
       { provide: UnitOfMeasurementService, useValue: { getActiveUnitsOfMeasurement: () => of({ data: [] }) } },
@@ -37,6 +44,23 @@ function setup() {
 const MM = RequisitionLineSource.MATERIAL_MASTER;
 
 describe('RequisitionFormService', () => {
+  describe('project', () => {
+    it('takes the project from the header (the active project), read-only, and loads its WBS', () => {
+      const wbs = vi.fn(() => of({ data: [] }));
+      const s = setup({ active: ACTIVE, wbs });
+      s.applyActiveProject();
+      expect(s.header.get('projectId')!.value).toBe('p-1');
+      expect(s.selectedProject()).toMatchObject({ id: 'p-1', code: '0001', projectName: 'Anthur Pharma', clientName: 'Anthur Ltd' });
+      expect(wbs).toHaveBeenCalledWith('p-1');
+    });
+
+    it('without an active project nothing is filled in', () => {
+      const s = setup();
+      s.applyActiveProject();
+      expect(s.header.get('projectId')!.value).toBeFalsy();
+    });
+  });
+
   describe('lines', () => {
     it('keeps a typed quantity out of the lines until the field is left', () => {
       const s = setup();

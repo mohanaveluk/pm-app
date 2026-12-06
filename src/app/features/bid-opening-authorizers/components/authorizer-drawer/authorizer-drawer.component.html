@@ -1,0 +1,253 @@
+<div class="upd">
+  <header class="upd__head">
+    <div class="upd__head-text">
+      <h2>{{ isEdit ? 'Edit Bid Opening Authorizers' : 'Add Bid Opening Authorizers' }}</h2>
+      <p>People authorized to take part in opening this project's sealed bids. Roles still decide what they can do elsewhere.</p>
+    </div>
+    <button mat-icon-button type="button" (click)="cancel()" aria-label="Close"><mat-icon>close</mat-icon></button>
+  </header>
+
+  <div class="upd__body">
+    @if (loading()) {
+      <div class="upd__inline"><mat-spinner diameter="22" /> Loading projects and users…</div>
+    } @else if (loadError()) {
+      <div class="upd__inline upd__danger"><mat-icon>error_outline</mat-icon> {{ loadError() }}</div>
+    } @else {
+      <!-- 1. Project -->
+      <section class="upd__step">
+        <div class="upd__step-label"><span class="upd__num">1</span> Project</div>
+        @if (isEdit) {
+          @let p = project();
+          <div class="upd__readonly">
+            <mat-icon>folder</mat-icon>
+            <div>
+              <div class="upd__readonly-main"><span class="upd__code">{{ p?.code }}</span> {{ p?.projectName }}</div>
+              <div class="upd__readonly-sub">The project of an existing authorization cannot be changed.</div>
+            </div>
+          </div>
+        } @else {
+          <mat-form-field appearance="outline" class="upd__full" subscriptSizing="dynamic">
+            <mat-label>Project</mat-label>
+            <mat-select [value]="projectId()" (selectionChange)="onProjectChange($event.value)" (openedChange)="!$event && projectSearch.set('')" required>
+              <mat-option class="upd__search-option">
+                <input class="select-search" type="text" placeholder="Search by project code or name…" aria-label="Search projects"
+                  [ngModel]="projectSearch()" (ngModelChange)="projectSearch.set($event)" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()" />
+              </mat-option>
+              @for (p of visibleProjects(); track p.id) {
+                <mat-option [value]="p.id">{{ p.code }} — {{ p.projectName }}@if (p.authorizationId) { <span class="boa-muted"> · has authorizers</span> }</mat-option>
+              } @empty {
+                <mat-option disabled>No active projects match</mat-option>
+              }
+            </mat-select>
+            <mat-hint>Active projects (planned, active, on hold)</mat-hint>
+          </mat-form-field>
+          @if (existingAuthorizationId()) {
+            <div class="upd__notice" role="status">
+              <mat-icon>info</mat-icon>
+              <div><strong>{{ project()?.code }}</strong> already has bid opening authorizers. Edit them to add or remove people.</div>
+              <button mat-stroked-button type="button" (click)="editExisting()">Edit existing</button>
+            </div>
+          }
+        }
+      </section>
+
+      <!-- 2. Client (read only) -->
+      <section class="upd__step">
+        <div class="upd__step-label"><span class="upd__num">2</span> Client</div>
+        @if (project(); as p) {
+          <div class="upd__readonly">
+            <mat-icon>business</mat-icon>
+            <div>
+              <div class="upd__readonly-main">@if (p.clientCode) { <span class="upd__code">{{ p.clientCode }}</span> } {{ p.clientName || '—' }}</div>
+              <div class="upd__readonly-sub">From the project — change it in the Project Master.</div>
+            </div>
+          </div>
+        } @else {
+          <p class="upd__muted">Select a project to see its client.</p>
+        }
+      </section>
+
+      <!-- 3. Users -->
+      <section class="upd__step">
+        <div class="upd__step-label"><span class="upd__num">3</span> Authorized users <span class="upd__count" aria-live="polite">{{ summary().length }} selected</span></div>
+        <mat-tab-group animationDuration="0ms" mat-stretch-tabs="false" class="boa-tabs">
+          <mat-tab>
+            <ng-template mat-tab-label><mat-icon class="boa-tab-icon">badge</mat-icon> Internal Users ({{ selectedInternal().size }})</ng-template>
+            <div class="upd__user-tools">
+              <label class="upd__user-search">
+                <mat-icon>search</mat-icon>
+                <input type="text" placeholder="Search by name, email, position or role…" aria-label="Search internal users"
+                  [ngModel]="internalSearch()" (ngModelChange)="internalSearch.set($event)" />
+              </label>
+              <div class="upd__user-actions">
+                <mat-checkbox [checked]="allVisibleInternal()" [indeterminate]="someVisibleInternal()" [disabled]="!visibleInternal().length" (change)="toggleAllInternal()">
+                  Select all {{ internalSearch() ? 'shown' : '' }} ({{ visibleInternal().length }})
+                </mat-checkbox>
+              </div>
+            </div>
+            <div class="upd__user-list" role="listbox" aria-multiselectable="true" aria-label="Internal users">
+              @for (u of visibleInternal(); track u.id) {
+                <div class="upd__user" role="option" [attr.aria-selected]="selectedInternal().has(u.id)" [class.upd__user--selected]="selectedInternal().has(u.id)">
+                  <mat-checkbox [checked]="selectedInternal().has(u.id)" (change)="toggleInternal(u.id)" [attr.aria-label]="u.name" />
+                  <span class="upd__avatar" aria-hidden="true">{{ initialsOf(u.name) }}</span>
+                  <span class="upd__user-text" (click)="toggleInternal(u.id)">
+                    <span class="upd__user-name">
+                      {{ u.name }}
+                      @if (u.recommended) { <span class="upd__tag boa-tag--rec" matTooltip="Procurement Manager — recommended bid opener">Recommended</span> }
+                      @if (u.alreadyAssigned && !isEdit) { <span class="upd__tag">Already authorized</span> }
+                    </span>
+                    <span class="upd__user-sub">{{ u.email }}@if (u.position) { · {{ u.position }} }@if (u.roleName) { · {{ u.roleName }} }</span>
+                  </span>
+                </div>
+              } @empty {
+                <p class="upd__muted upd__pad">{{ internalSearch() ? 'No users match "' + internalSearch() + '".' : 'No active internal users.' }}</p>
+              }
+            </div>
+          </mat-tab>
+
+          <mat-tab>
+            <ng-template mat-tab-label><mat-icon class="boa-tab-icon">public</mat-icon> External Users ({{ selectedExternal().size }})</ng-template>
+            <p class="upd__muted boa-note">
+              External users are the organization's external accounts (from User Management). They sign in with their own password and get no internal access.
+              @if (canManageUsers) {
+                Not in the list? <a class="boa-link" [href]="newExternalUserUrl" target="_blank" rel="noopener">Add a new external user<mat-icon class="boa-link__icon" aria-hidden="true">open_in_new</mat-icon></a>
+                in User Management, then refresh this list.
+              } @else {
+                Not in the list? Ask an administrator to add them in User Management.
+              }
+            </p>
+            <div class="upd__user-tools">
+              <label class="upd__user-search">
+                <mat-icon>search</mat-icon>
+                <input type="text" placeholder="Search by name, email, organization or role…" aria-label="Search external users"
+                  [ngModel]="externalSearch()" (ngModelChange)="externalSearch.set($event)" />
+              </label>
+              <div class="upd__user-actions">
+                <mat-checkbox [checked]="allVisibleExternal()" [indeterminate]="someVisibleExternal()" [disabled]="!visibleExternal().length" (change)="toggleAllExternal()">
+                  Select all {{ externalSearch() ? 'shown' : '' }} ({{ visibleExternal().length }})
+                </mat-checkbox>
+                <button mat-stroked-button type="button" class="boa-refresh" (click)="refreshUsers()" [disabled]="refreshingUsers()" matTooltip="Reload after adding a user in User Management">
+                  @if (refreshingUsers()) { <mat-spinner diameter="16" class="upd__btn-spinner" /> } @else { <mat-icon>refresh</mat-icon> }
+                  Refresh
+                </button>
+              </div>
+            </div>
+            <div class="upd__user-list boa-ext-list" role="listbox" aria-multiselectable="true" aria-label="External users">
+              @for (u of visibleExternal(); track u.id) {
+                <div class="upd__user" role="option" [attr.aria-selected]="selectedExternal().has(u.id)" [class.upd__user--selected]="selectedExternal().has(u.id)">
+                  <mat-checkbox [checked]="selectedExternal().has(u.id)" (change)="toggleExternal(u.id)" [attr.aria-label]="u.name" />
+                  <span class="upd__avatar boa-avatar--external" aria-hidden="true">{{ initialsOf(u.name) }}</span>
+                  <span class="upd__user-text" (click)="toggleExternal(u.id)">
+                    <span class="upd__user-name">
+                      {{ u.name }}
+                      @if (!u.accountActive) {
+                        <span class="upd__tag upd__tag--warn" matTooltip="Cannot sign in to an opening until the account is active and its email verified (or the invitation activated)">Not ready to sign in</span>
+                      }
+                      @if (u.alreadyAssigned && !isEdit) { <span class="upd__tag">Already authorized</span> }
+                    </span>
+                    <span class="upd__user-sub">{{ u.email }}@if (u.companyName) { · {{ u.companyName }} }@if (u.designation) { · {{ u.designation }} }@if (u.roleName) { · {{ u.roleName }} }</span>
+                  </span>
+                </div>
+              } @empty {
+                <p class="upd__muted upd__pad">{{ externalSearch() ? 'No external users match "' + externalSearch() + '".' : 'No active external users in your organization yet.' }}</p>
+              }
+            </div>
+          </mat-tab>
+        </mat-tab-group>
+      </section>
+
+      <!-- 4. Review -->
+      <section class="upd__step">
+        <div class="upd__step-label"><span class="upd__num">4</span> Selected users</div>
+        @if (summary().length) {
+          <div class="boa-table-wrap">
+            <table class="pl-grid-table boa-summary" aria-label="Selected users">
+              <thead><tr><th>User</th><th>User Type</th><th>Organization / Department</th><th>Email</th><th>Status</th><th><span class="cdk-visually-hidden">Remove</span></th></tr></thead>
+              <tbody>
+                @for (r of summary(); track r.key) {
+                  <tr>
+                    <td>{{ r.name }}</td>
+                    <td><span class="boa-type" [class.boa-type--ext]="r.type === 'External'">{{ r.type }}</span></td>
+                    <td>{{ r.org }}</td>
+                    <td>{{ r.email }}</td>
+                    <td>{{ r.status }}</td>
+                    <td><button mat-icon-button type="button" (click)="r.remove()" [attr.aria-label]="'Remove ' + r.name" matTooltip="Remove"><mat-icon>close</mat-icon></button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="upd__muted">No users selected yet.</p>
+        }
+      </section>
+
+      <!-- 5. Settings -->
+      <section class="upd__step" [formGroup]="settings">
+        <div class="upd__step-label"><span class="upd__num">5</span> Bid opening authorization settings</div>
+        <div class="boa-grid">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Minimum Authorized Participants</mat-label>
+            <input matInput type="number" min="1" max="50" formControlName="minimumRequiredParticipants" required />
+            <mat-hint>Default 3</mat-hint>
+          </mat-form-field>
+          <div class="boa-toggles">
+            <mat-slide-toggle formControlName="requireMinimumParticipants">Require Minimum Participants</mat-slide-toggle>
+            <mat-slide-toggle formControlName="requireAllAssignedUsers">Require All Assigned Users</mat-slide-toggle>
+          </div>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Authorization Valid From</mat-label>
+            <input matInput readonly [matDatepicker]="fromPicker" formControlName="validFrom" (click)="fromPicker.open()" required />
+            <mat-datepicker-toggle matIconSuffix [for]="fromPicker" />
+            <mat-datepicker #fromPicker />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Authorization Valid Until</mat-label>
+            <input matInput readonly [matDatepicker]="untilPicker" formControlName="validUntil" [min]="settings.controls.validFrom.value" (click)="untilPicker.open()" />
+            <mat-datepicker-toggle matIconSuffix [for]="untilPicker" />
+            <mat-datepicker #untilPicker />
+            <mat-hint>Leave empty for no end date</mat-hint>
+          </mat-form-field>
+          @if (isEdit) {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Authorization Status</mat-label>
+              <mat-select formControlName="status">
+                <mat-option value="ACTIVE">Active</mat-option>
+                <mat-option value="INACTIVE">Inactive</mat-option>
+              </mat-select>
+            </mat-form-field>
+          }
+          <mat-form-field appearance="outline" class="boa-wide" subscriptSizing="dynamic">
+            <mat-label>Remarks</mat-label>
+            <textarea matInput rows="2" maxlength="2000" formControlName="remarks"></textarea>
+          </mat-form-field>
+        </div>
+        <div class="upd__notice boa-quorum-note" role="status">
+          <mat-icon>groups</mat-icon>
+          <div>
+            An opening of this project's sealed bids will need <strong>{{ required() }}</strong> distinct authorized participant{{ required() === 1 ? '' : 's' }}
+            to sign in to it with their own password — checked when the bids are opened, not now.
+            @if (summary().length < required()) { <br /><strong class="boa-warn">Only {{ summary().length }} selected — add more people, or openings will not be possible.</strong> }
+          </div>
+        </div>
+      </section>
+
+      @if (attempted() && issues().length) {
+        <div class="upd__notice upd__danger" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <div>@for (i of issues(); track i) { <div>{{ i }}</div> }</div>
+        </div>
+      }
+    }
+  </div>
+
+  <footer class="upd__foot">
+    <span class="upd__foot-summary">@if (project(); as p) { {{ p.code }} · }{{ summary().length }} user{{ summary().length === 1 ? '' : 's' }} · quorum {{ required() }}</span>
+    <span class="upd__spacer"></span>
+    <button mat-button type="button" (click)="cancel()" [disabled]="store.saving()">Cancel</button>
+    <button mat-flat-button color="primary" type="button" (click)="save()" [disabled]="store.saving() || loading() || !!existingAuthorizationId()">
+      @if (store.saving()) { <mat-spinner diameter="18" class="upd__btn-spinner" /> }
+      {{ isEdit ? 'Save Changes' : 'Assign Authorizers' }}
+    </button>
+  </footer>
+</div>

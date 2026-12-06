@@ -12,7 +12,7 @@
   cursor: pointer;
   transition: border-color .15s, background .15s;
 
-  &:hover, &--active { border-color: var(--primary, #0F4C81); background: rgba(15, 76, 129, .04); color: var(--primary, #0F4C81); }
+  &:hover, &--active { border-color: var(--primary, #0F4C81); background: color-mix(in srgb, var(--primary) 4%, transparent); color: var(--primary, #0F4C81); }
   &:focus-visible { outline: 2px solid var(--primary, #0F4C81); outline-offset: 2px; }
   mat-icon { font-size: 40px; width: 40px; height: 40px; }
   &__title { font-weight: 600; margin: 6px 0 2px; }

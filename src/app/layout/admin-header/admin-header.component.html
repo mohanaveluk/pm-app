@@ -27,6 +27,60 @@
     @if (organizationName()) {
       <span class="admin-header__org-name">{{ organizationName() }}</span>
     }
+
+    <!-- Active project (company users): switch in place from this menu. -->
+    @if (!isExternal()) {
+      @if (activeProject(); as p) {
+        <button type="button" class="admin-header__project" [matMenuTriggerFor]="projectMenu"
+           (menuOpened)="loadProjectOptions()" [disabled]="switching()"
+           [matTooltip]="'Active project: ' + projectLabel() + ' — click to switch project'"
+           aria-label="Active project. Switch project" aria-haspopup="menu">
+          <mat-icon>folder_open</mat-icon>
+          <span class="admin-header__project-text">
+            <span class="admin-header__project-caption">{{ switching() ? 'Switching…' : 'Active Project' }}</span>
+            <span class="admin-header__project-name">{{ p.projectName }} <span class="admin-header__project-code">({{ p.projectCode }})</span></span>
+          </span>
+          <mat-icon class="admin-header__project-switch">expand_more</mat-icon>
+        </button>
+        <mat-menu #projectMenu="matMenu" class="admin-header__project-menu" xPosition="after">
+          <div class="admin-header__pm-head">Switch project</div>
+          @if (projectOptions().length > 6) {
+            <div class="admin-header__pm-search" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+              <mat-icon>search</mat-icon>
+              <input type="text" placeholder="Search by no., name or client…" aria-label="Search projects"
+                [value]="projectSearch()" (input)="onProjectSearch($event)" />
+            </div>
+          }
+          @if (projectsLoading() && !projectOptions().length) {
+            <div class="admin-header__pm-note">Loading projects…</div>
+          } @else if (projectsError(); as e) {
+            <div class="admin-header__pm-note admin-header__pm-note--error">{{ e }}</div>
+          } @else {
+            @for (o of visibleProjectOptions(); track o.id) {
+              <button mat-menu-item (click)="switchProject(o.id)" [class.admin-header__pm-item--current]="o.id === p.projectId"
+                [attr.aria-current]="o.id === p.projectId ? 'true' : null">
+                <mat-icon>{{ o.id === p.projectId ? 'check_circle' : 'folder_open' }}</mat-icon>
+                <span class="admin-header__pm-item">
+                  <span class="admin-header__pm-name">{{ o.projectName }} <span class="admin-header__project-code">({{ o.code }})</span></span>
+                  @if (o.clientName) { <span class="admin-header__pm-client">{{ o.clientName }}</span> }
+                </span>
+              </button>
+            } @empty {
+              <div class="admin-header__pm-note">{{ projectSearch() ? 'No matching projects' : 'No other projects' }}</div>
+            }
+          }
+          <mat-divider />
+          <a mat-menu-item routerLink="/select-project">
+            <mat-icon>apps</mat-icon>
+            <span>All projects…</span>
+          </a>
+        </mat-menu>
+      } @else {
+        <a mat-stroked-button class="admin-header__project-select" routerLink="/select-project">
+          <mat-icon>folder_open</mat-icon> Select Project
+        </a>
+      }
+    }
   </div>
 
   <div class="admin-header__center">

@@ -26,7 +26,7 @@ export type RfqDeviationCategory = 'TECHNICAL' | 'COMMERCIAL';
 export type RfqNdaScope = 'TECHNICAL' | 'COMMERCIAL' | 'TECHNICAL_AND_COMMERCIAL' | 'BUDGETARY';
 export type RfqDocumentSection =
   | 'TERMS_AND_CONDITIONS' | 'NON_DISCLOSURE_AGREEMENT' | 'INSTRUCTIONS_TO_BIDDERS' | 'SCOPE_ASSOCIATED'
-  | 'TECHNICAL_SPECIFICATION' | 'DRAWING_DATASHEET' | 'VENDOR_QUALIFICATION' | 'ACKNOWLEDGEMENT';
+  | 'TECHNICAL_SPECIFICATION' | 'DRAWING_DATASHEET' | 'MATERIAL_LIST' | 'VENDOR_QUALIFICATION' | 'ACKNOWLEDGEMENT';
 export type RfqViewer = 'BUYER' | 'VENDOR' | 'READER';
 export type RfqSortField = 'rfqNumber' | 'issueDate' | 'bidClosingDate' | 'status' | 'createdAt' | 'updatedAt';
 
@@ -93,12 +93,29 @@ export const RFQ_ADDITIONAL_QUALIFICATION_HINT = 'Specify any additional qualifi
   + 'These requirements will be communicated to all selected vendors. Vendors should upload the requested documents as part of their response.';
 
 /** Where a price-schedule line came from. */
-export type RfqItemSource = 'MATERIAL_REQUISITION' | 'MATERIAL_MASTER';
+export type RfqItemSource = 'MATERIAL_REQUISITION' | 'MATERIAL_MASTER' | 'PURCHASE_ORDER' | 'FILE_UPLOAD';
 
 export const RFQ_ITEM_SOURCE_LABELS: Record<RfqItemSource, string> = {
   MATERIAL_REQUISITION: 'Material Requisition',
   MATERIAL_MASTER: 'Material Master',
+  PURCHASE_ORDER: 'Purchase Order',
+  FILE_UPLOAD: 'Upload File',
 };
+
+/** Shown on the disabled Purchase Order source (there is no Purchase Order module yet). */
+export const PURCHASE_ORDER_SOURCE_HINT = 'Available once Purchase Orders are live — materials of earlier Purchase Orders will be listed here.';
+/** Mirrors pm-api FILE_UPLOAD_TYPE_MESSAGE. */
+export const FILE_UPLOAD_TYPE_HINT = 'Uploading a material list (Excel or PDF) is allowed only for Budgetary RFQs.';
+
+/** One line read from an uploaded material list (POST /rfqs/material-list/parse). */
+export interface RfqMaterialListRow {
+  row: number;
+  itemCode: string | null;
+  description: string;
+  uom: string;
+  quantity: number;
+}
+export interface RfqMaterialListResult { items: RfqMaterialListRow[]; errors: string[] }
 
 /** Shown when a material is picked from the Material Master that a requisition line already brings. */
 export const RFQ_DUPLICATE_MATERIAL_MESSAGE = 'This material is already selected in the RFQ through a Material Requisition.';
@@ -343,6 +360,8 @@ export interface RfqRevisionRef {
 export interface Rfq extends RfqListItem, RfqTextFields {
   /** Where the price-schedule materials come from (RFQ Letter). Absent on older API responses. */
   materialSource?: RfqItemSource;
+  /** Sealed bid whose prices stay hidden until a bid opening session is completed (internal readers only). */
+  bidsSealed?: boolean;
   latestRevisionId: string | null;
   latestRevisionNo: number;
   previousRevisionId: string | null;
@@ -615,7 +634,11 @@ export interface RfqSaveRequest extends Partial<RfqTextFields> {
   /** The selected vendors, in order. */
   vendorIds?: string[];
   requisitionIds?: string[];
-  items?: Array<{ source: RfqItemSource; requisitionItemId?: string | null; materialId?: string | null; rfqQuantity: number }>;
+  items?: Array<{
+    source: RfqItemSource; requisitionItemId?: string | null; materialId?: string | null; rfqQuantity: number;
+    /** Uploaded material list lines (FILE_UPLOAD) carry their own text. */
+    itemCode?: string | null; description?: string | null; uom?: string | null;
+  }>;
   compliances?: Array<{ id?: string; requirement: string; sourceComplianceId?: string | null }>;
   documents?: RfqDocumentRequest[];
 }
@@ -730,6 +753,7 @@ export const DOCUMENT_SECTION_LABELS: Record<RfqDocumentSection, string> = {
   SCOPE_ASSOCIATED: 'Associated Documents',
   TECHNICAL_SPECIFICATION: 'Technical Specification Documents',
   DRAWING_DATASHEET: 'Drawings & Datasheets',
+  MATERIAL_LIST: 'Material List',
   VENDOR_QUALIFICATION: 'Vendor Qualification Documents',
   ACKNOWLEDGEMENT: 'Acknowledgement Documents',
 };

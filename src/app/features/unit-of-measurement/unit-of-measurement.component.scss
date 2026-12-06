@@ -87,7 +87,7 @@ table[mat-table] {
 
 .uom-row {
   transition: background var(--ease);
-  &:hover { background: rgba(25, 118, 210, 0.05); }
+  &:hover { background: color-mix(in srgb, var(--primary) 5%, transparent); }
 }
 
 .uom-code {
@@ -386,7 +386,7 @@ table[mat-table] {
   &--active {
     border-color: currentColor;
     font-weight: 700;
-    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.18);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
   }
 
   &:focus-visible {

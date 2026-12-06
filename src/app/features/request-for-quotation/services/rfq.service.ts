@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, lastValueFrom } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
-  ApiEnvelope, Rfq, RfqAcknowledgementForm, RfqAcknowledgementRequest, RfqDefaults, RfqListPage, RfqQueryParams,
+  ApiEnvelope, Rfq, RfqAcknowledgementForm, RfqAcknowledgementRequest, RfqDefaults, RfqListPage, RfqMaterialListResult, RfqQueryParams,
   RfqMaterialOptionPage, RfqRequisitionContent, RfqRequisitionOption, RfqRevisionHistory, RfqSaveRequest, RfqShareRecipient, RfqShareRequest,
   RfqShareResult, RfqStatus, RfqVendorDocument, RfqVendorEntry, RfqVendorOption, RfqVendorResponseRequest,
 } from '../models/rfq.model';
@@ -95,6 +95,13 @@ export class RfqService {
   /** Shares one vendor's response (prices only when includePrices — enforced by the API). */
   shareResponse(id: string, rfqVendorId: string, request: RfqShareRequest): Observable<ApiEnvelope<RfqShareResult>> {
     return this.http.post<ApiEnvelope<RfqShareResult>>(`${this.baseUrl}/${id}/vendors/${rfqVendorId}/share`, request);
+  }
+
+  /** Reads an Excel / CSV material list into price-schedule lines (nothing is saved). */
+  parseMaterialList(file: File): Observable<ApiEnvelope<RfqMaterialListResult>> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return this.http.post<ApiEnvelope<RfqMaterialListResult>>(`${this.baseUrl}/material-list/parse`, form);
   }
 
   uploadDocument(file: File): Observable<{ message: string; url: string }> {

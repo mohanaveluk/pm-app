@@ -1,0 +1,135 @@
+<div class="upm-page">
+
+  <div class="upm-header">
+    <div>
+      <h1>Bid Opening</h1>
+      <p>Sealed-bid RFQs of the projects where you are an authorized bid opener. Once the bid closing date has passed, each authorizer confirms with their own Bid Opening Authorization Password; the prices are released as soon as the required number have authorized.</p>
+    </div>
+  </div>
+
+  <mat-toolbar class="upm-toolbar">
+    <button mat-stroked-button (click)="refresh()" matTooltip="Refresh"><mat-icon>refresh</mat-icon> Refresh</button>
+    @if (password(); as pw) {
+      <button mat-stroked-button (click)="openPassword()" [matTooltip]="pw.hasPassword ? 'Reset with a code sent to your email' : 'Needed before you can authorize'">
+        <mat-icon>key</mat-icon> {{ pw.hasPassword ? 'Reset Bid Opening Password' : 'Set Bid Opening Password' }}
+      </button>
+      @if (pw.locked) { <span class="bo-flag bo-flag--warn"><mat-icon>lock</mat-icon> Locked until {{ pw.lockedUntil | date: 'shortTime' }}</span> }
+      @else if (!pw.hasPassword) { <span class="bo-flag bo-flag--warn"><mat-icon>info</mat-icon> Set your Bid Opening Password to authorize</span> }
+    }
+    <span class="upm-toolbar__spacer"></span>
+  </mat-toolbar>
+
+  <div class="upm-filters">
+    <mat-form-field appearance="outline" class="upm-filters__search" subscriptSizing="dynamic">
+      <mat-label>Search RFQ number, subject or project…</mat-label>
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput [value]="searchTerm()" (input)="onSearch($event)" />
+      @if (searchTerm()) { <button matSuffix mat-icon-button type="button" (click)="clearSearch()" aria-label="Clear search"><mat-icon>close</mat-icon></button> }
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="upm-filters__status bo-stage" subscriptSizing="dynamic">
+      <mat-label>Status</mat-label>
+      <mat-select [value]="stage()" (selectionChange)="onStage($event.value)">
+        @for (o of stageOptions; track o.value) { <mat-option [value]="o.value">{{ o.label }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="upm-filters__status" subscriptSizing="dynamic">
+      <mat-label>Closing from</mat-label>
+      <input matInput readonly [matDatepicker]="fromPicker" [value]="closingFromDate()" [max]="closingToDate()" (dateChange)="onClosingFrom($event.value)" (click)="fromPicker.open()" />
+      <mat-datepicker-toggle matSuffix [for]="fromPicker" />
+      <mat-datepicker #fromPicker />
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="upm-filters__status" subscriptSizing="dynamic">
+      <mat-label>Closing to</mat-label>
+      <input matInput readonly [matDatepicker]="toPicker" [value]="closingToDate()" [min]="closingFromDate()" (dateChange)="onClosingTo($event.value)" (click)="toPicker.open()" />
+      <mat-datepicker-toggle matSuffix [for]="toPicker" />
+      <mat-datepicker #toPicker />
+    </mat-form-field>
+    <button mat-button (click)="resetFilters()" [disabled]="!hasActiveFilters()"><mat-icon>filter_alt_off</mat-icon> Reset Filters</button>
+    <span class="upm-filters__count">{{ total() }} RFQ{{ total() === 1 ? '' : 's' }}</span>
+  </div>
+
+  <div class="upm-table-card">
+    @if (loading() && !items().length) {
+      <div class="upm-skeleton" aria-label="Loading">@for (i of [1, 2, 3, 4]; track i) { <div class="upm-skeleton__row"></div> }</div>
+    } @else if (error()) {
+      <div class="upm-state upm-state--error">
+        <mat-icon>error_outline</mat-icon>
+        <p>{{ error() }}</p>
+        <button mat-stroked-button (click)="refresh()"><mat-icon>refresh</mat-icon> Retry</button>
+      </div>
+    } @else if (isEmpty()) {
+      <div class="upm-state">
+        <mat-icon>{{ hasActiveFilters() ? 'search_off' : 'lock' }}</mat-icon>
+        @if (hasActiveFilters()) {
+          <p>No sealed-bid RFQs match these filters.</p>
+          <button mat-stroked-button (click)="resetFilters()"><mat-icon>filter_alt_off</mat-icon> Reset Filters</button>
+        } @else {
+          <p>There are no sealed-bid RFQs for you to open. They appear here when you are an authorized bid opener of the RFQ's project.</p>
+        }
+      </div>
+    } @else {
+      @if (loading()) { <div class="upm-progress" aria-hidden="true"></div> }
+      <div class="upm-table-scroll">
+        <table mat-table [dataSource]="items()" matSort [matSortActive]="sortBy()" [matSortDirection]="sortDirection()" (matSortChange)="onSort($event)" class="pl-grid-table">
+          <ng-container matColumnDef="rfq">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header="rfqNumber">RFQ</th>
+            <td mat-cell *matCellDef="let r"><div class="upm-code">{{ rfqLabel(r) }}</div><div class="upm-name">{{ r.subject || '—' }}</div></td>
+          </ng-container>
+          <ng-container matColumnDef="project">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header="projectName">Project</th>
+            <td mat-cell *matCellDef="let r"><div class="upm-code upm-code--muted">{{ r.projectCode }}</div>{{ r.projectName }}</td>
+          </ng-container>
+          <ng-container matColumnDef="closing">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header="bidClosingDate">Bid Closing</th>
+            <td mat-cell *matCellDef="let r">{{ r.bidClosingDate ? (r.bidClosingDate | date: 'mediumDate') : '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="responses">
+            <th mat-header-cell *matHeaderCellDef>Responses</th>
+            <td mat-cell *matCellDef="let r">{{ r.responseCount }} of {{ r.vendorCount }} vendors</td>
+          </ng-container>
+          <ng-container matColumnDef="authorizations">
+            <th mat-header-cell *matHeaderCellDef>Authorizations</th>
+            <td mat-cell *matCellDef="let r">
+              <span class="bo-count" [class.bo-count--done]="r.authorizedCount >= r.requiredCount">{{ r.authorizedCount }} / {{ r.requiredCount }}</span>
+              @if (r.authorizedByMe) { <span class="upm-muted"> · you authorized</span> }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="stage">
+            <th mat-header-cell *matHeaderCellDef mat-sort-header="stage">Status</th>
+            <td mat-cell *matCellDef="let r"><span class="bo-stage-chip bo-stage-chip--{{ r.stage }}">{{ stageLabel(r.stage) }}</span></td>
+          </ng-container>
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef>Actions</th>
+            <td mat-cell *matCellDef="let r" class="upm-actions">
+              <button mat-stroked-button (click)="open(r); $event.stopPropagation()">
+                <mat-icon>{{ r.canAuthorize ? 'verified_user' : 'visibility' }}</mat-icon> {{ r.canAuthorize ? 'Authorize' : 'View' }}
+              </button>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+          <tr mat-row *matRowDef="let row; columns: columns" class="upm-row" (click)="open(row)"></tr>
+        </table>
+      </div>
+
+      <div class="upm-cards">
+        @for (r of items(); track r.rfqId) {
+          <article class="upm-card" (click)="open(r)">
+            <div class="upm-card__head">
+              <div><div class="upm-code">{{ rfqLabel(r) }}</div><div class="upm-name">{{ r.subject || '—' }}</div></div>
+              <span class="bo-stage-chip bo-stage-chip--{{ r.stage }}">{{ stageLabel(r.stage) }}</span>
+            </div>
+            <div class="upm-card__client"><mat-icon>folder_open</mat-icon> {{ r.projectCode }} {{ r.projectName }}</div>
+            <details (click)="$event.stopPropagation()">
+              <summary>Details</summary>
+              <p>Bid closing: {{ r.bidClosingDate ? (r.bidClosingDate | date: 'mediumDate') : '—' }}</p>
+              <p>Responses: {{ r.responseCount }} of {{ r.vendorCount }} vendors</p>
+              <p>Authorizations: {{ r.authorizedCount }} / {{ r.requiredCount }}</p>
+            </details>
+          </article>
+        }
+      </div>
+
+      <mat-paginator class="upm-paginator" [length]="total()" [pageIndex]="page() - 1" [pageSize]="pageSize()" [pageSizeOptions]="[10, 20, 50, 100]" (page)="onPage($event)" showFirstLastButtons />
+    }
+  </div>
+</div>

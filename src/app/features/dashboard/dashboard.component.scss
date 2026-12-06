@@ -1,7 +1,7 @@
 .user-dash { background: var(--body-bg); min-height: 100vh; }
 
 .dash-hero {
-  background: linear-gradient(135deg, #1565C0 0%, #42A5F5 100%);
+  background: var(--hero-bg);
   padding: 80px 0 60px;
   margin-bottom: -36px;
   h1 { color: #fff; margin-bottom: 6px; }
