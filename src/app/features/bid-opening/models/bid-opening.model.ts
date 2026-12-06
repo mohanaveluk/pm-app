@@ -25,16 +25,30 @@ export interface BidOpeningItem {
   openedAt: string | null;
 }
 
+/** One vendor submission (never a price). selected: in the opening (null while none has started). */
+export interface BidOpeningSubmission {
+  rfqVendorId: string;
+  vendorName: string;
+  vendorCode: string | null;
+  respondedAt: string | null;
+  selected: boolean | null;
+}
+
 export interface BidOpeningDetail extends BidOpeningItem {
   authorizations: Array<{ userId: string; name: string; userType: string; authorizedAt: string }>;
   authorizers: Array<{ userId: string; name: string; userType: string; authorized: boolean; isMe: boolean }>;
-  hasPassword: boolean;
+  /** Validate User done (once) — the user authorizes with their sign-in password. */
+  validated: boolean;
+  submissions: BidOpeningSubmission[];
+  /** The first authorizer's choice of submissions (null while no opening has started). */
+  selectedVendorIds: string[] | null;
   blockedReason: string | null;
 }
 
+/** Validate User status (GET /bid-opening/password). */
 export interface BidPasswordStatus {
-  hasPassword: boolean;
-  passwordSetAt: string | null;
+  validated: boolean;
+  validatedAt: string | null;
   locked: boolean;
   lockedUntil: string | null;
   resendAvailableAt: string | null;
@@ -59,7 +73,7 @@ export const STAGE_LABELS: Record<BidOpeningStage, string> = {
   AWAITING_CLOSING: 'Bidding open',
   PENDING: 'Awaiting authorization',
   IN_PROGRESS: 'Authorization in progress',
-  OPENED: 'Opened — prices released',
+  OPENED: 'Bids Opened',
 };
 
 export const STAGE_OPTIONS: Array<{ value: BidOpeningStage | 'ALL'; label: string }> = [
@@ -69,10 +83,6 @@ export const STAGE_OPTIONS: Array<{ value: BidOpeningStage | 'ALL'; label: strin
   { value: 'AWAITING_CLOSING', label: STAGE_LABELS.AWAITING_CLOSING },
   { value: 'OPENED', label: STAGE_LABELS.OPENED },
 ];
-
-/** Mirrors pm-api PASSWORD_PATTERN (the API enforces it). */
-export const BID_PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,128}$/;
-export const BID_PASSWORD_RULE = 'At least 10 characters with an upper-case letter, a lower-case letter, a digit and a symbol. Not your sign-in password.';
 
 export const rfqLabel = (r: Pick<BidOpeningItem, 'rfqNumber' | 'revisionNo'>): string =>
   r.revisionNo ? `${r.rfqNumber} Rev ${r.revisionNo}` : r.rfqNumber;

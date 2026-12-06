@@ -21,7 +21,7 @@ import { BidOpeningService } from '../services/bid-opening.service';
 import {
   BidOpeningItem, BidOpeningSortField, BidOpeningStage, BidPasswordStatus, STAGE_LABELS, STAGE_OPTIONS, bidOpeningError, rfqLabel,
 } from '../models/bid-opening.model';
-import { BidPasswordDialogComponent, BidPasswordDialogData } from '../components/bid-password-dialog/bid-password-dialog.component';
+import { ValidateUserDialogComponent } from '../components/validate-user-dialog/validate-user-dialog.component';
 import { parseIsoDate, toIsoDate } from '../../project/services/project.mapper';
 
 /**
@@ -125,10 +125,10 @@ export class BidOpeningListComponent {
 
   protected open(item: BidOpeningItem): void { void this.router.navigate(['/bid-opening', item.rfqId]); }
 
-  protected openPassword(): void {
-    const data: BidPasswordDialogData = { firstTime: !this.password()?.hasPassword };
-    this.dialog.open(BidPasswordDialogComponent, { data, width: '520px', maxWidth: '95vw', disableClose: true })
-      .afterClosed().subscribe((saved) => { if (saved) void this.loadPassword(); });
+  /** Validate User — once; afterwards the user authorizes with their sign-in password. */
+  protected validateUser(): void {
+    this.dialog.open(ValidateUserDialogComponent, { width: '520px', maxWidth: '95vw', disableClose: true })
+      .afterClosed().subscribe((done) => { if (done) void this.loadPassword(); });
   }
 
   private async loadPassword(): Promise<void> {

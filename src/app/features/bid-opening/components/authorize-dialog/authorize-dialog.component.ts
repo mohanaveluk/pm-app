@@ -10,14 +10,18 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { BidOpeningService } from '../../services/bid-opening.service';
 import { BidOpeningDetail, bidOpeningError, rfqLabel } from '../../models/bid-opening.model';
 
-export interface AuthorizeDialogData { detail: BidOpeningDetail }
-/** The updated detail, or 'forgot' when the user chose to reset the password. */
-export type AuthorizeDialogResult = BidOpeningDetail | 'forgot' | undefined;
+export interface AuthorizeDialogData {
+  detail: BidOpeningDetail;
+  /** The vendor submissions to open (rfq_vendors ids): the user's choice, or the opening in progress's. */
+  vendorIds: string[];
+}
+export type AuthorizeDialogResult = BidOpeningDetail | undefined;
 
 /**
- * Authorize a sealed-bid opening with the Bid Opening Authorization Password.
- * The server checks everything (eligibility, closing date, lockout, quorum);
- * the authorization that completes the quorum releases the prices.
+ * Authorize a sealed-bid opening of the chosen vendor submissions with the
+ * user's own sign-in password. The server checks everything (validation,
+ * eligibility, closing date, lockout, the vendor choice, quorum); the
+ * authorization that completes the quorum opens the bids.
  */
 @Component({
   selector: 'app-authorize-dialog',
@@ -28,21 +32,28 @@ export type AuthorizeDialogResult = BidOpeningDetail | 'forgot' | undefined;
     @if (busy()) { <mat-progress-bar mode="indeterminate" /> }
     <mat-dialog-content class="ad-content">
       <p><strong>{{ label }}</strong> — {{ data.detail.projectCode }} {{ data.detail.projectName }}</p>
+      <p class="ad-sub">Vendor submissions to open ({{ vendors.length }} of {{ data.detail.submissions.length }}):</p>
+      <ul class="ad-vendors">
+        @for (v of vendors; track v.rfqVendorId) { <li><mat-icon>storefront</mat-icon> {{ v.vendorName }}</li> }
+      </ul>
+      @if (leftOut) {
+        <p class="ad-warn"><mat-icon>lock</mat-icon>
+          {{ leftOut }} submission{{ leftOut === 1 ? '' : 's' }} will stay sealed on this revision — they cannot be opened later; their prices come back only through a new revision of the RFQ.</p>
+      }
       <p class="ad-progress">
         {{ data.detail.authorizedCount }} of {{ data.detail.requiredCount }} authorizations so far.
-        @if (completes) { <strong>Your authorization completes the quorum — the prices will be released immediately.</strong> }
+        @if (completes) { <strong>Your authorization completes the quorum — the bids open immediately.</strong> }
       </p>
       <mat-form-field appearance="outline" class="ad-field">
-        <mat-label>Bid Opening Authorization Password</mat-label>
-        <input matInput [type]="show() ? 'text' : 'password'" [formControl]="password" autocomplete="off" (keydown.enter)="submit()" />
+        <mat-label>Your sign-in password</mat-label>
+        <input matInput [type]="show() ? 'text' : 'password'" [formControl]="password" autocomplete="current-password" (keydown.enter)="submit()" />
         <button mat-icon-button matSuffix type="button" (click)="show.set(!show())" [attr.aria-label]="show() ? 'Hide password' : 'Show password'">
           <mat-icon>{{ show() ? 'visibility_off' : 'visibility' }}</mat-icon>
         </button>
-        <mat-hint>Not your sign-in password.</mat-hint>
-        @if (password.touched && password.invalid) { <mat-error>Enter your Bid Opening Authorization Password</mat-error> }
+        <mat-hint>The password you sign in to this application with.</mat-hint>
+        @if (password.touched && password.invalid) { <mat-error>Enter your password</mat-error> }
       </mat-form-field>
-      @if (error()) { <p class="ad-error" role="alert"><mat-icon>error_outline</mat-icon> {{ error() }}</p> }
-      <button mat-button type="button" class="ad-forgot" (click)="forgot()" [disabled]="busy()">Forgot Bid Opening Password?</button>
+      @if (error()) { <p class="ad-error" role="alert"><mat-icon>error_outline</mat-icon> <span>{{ error() }}</span></p> }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" mat-dialog-close [disabled]="busy()">Cancel</button>
@@ -51,11 +62,17 @@ export type AuthorizeDialogResult = BidOpeningDetail | 'forgot' | undefined;
   `,
   styles: [`
     .ad-title { display: flex; align-items: center; gap: 8px; }
-    .ad-content { min-width: min(440px, 80vw); }
+    .ad-content { min-width: min(460px, 80vw); }
+    .ad-sub { margin: 8px 0 4px; font-weight: 600; }
+    .ad-vendors { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .ad-vendors li { display: flex; align-items: center; gap: 6px; }
+    .ad-vendors mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--text-secondary, #6b7280); }
+    .ad-warn { display: flex; align-items: flex-start; gap: 6px; color: #8a6d1d; background: #fff8e1; border-radius: 6px; padding: 6px 10px; font-size: 0.85rem; }
+    .ad-warn mat-icon { font-size: 18px; width: 18px; height: 18px; flex: none; }
     .ad-progress { color: var(--text-secondary, #6b7280); }
     .ad-field { width: 100%; margin-top: 4px; }
-    .ad-error { display: flex; align-items: center; gap: 6px; color: var(--error, #c62828); margin: 8px 0 0; }
-    .ad-forgot { margin-top: 4px; padding-left: 0; }
+    .ad-error { display: flex; align-items: center; gap: 6px; color: var(--error, #c62828); margin: 8px 0 0;   
+      mat-icon { background-repeat: no-repeat;  display: inline-block; fill: currentColor; flex: 0 0 24px;    width: 24px;    height: 24px;    font-size: 24px;    line-height: 24px;  }}
   `],
 })
 export class AuthorizeDialogComponent {
@@ -64,6 +81,8 @@ export class AuthorizeDialogComponent {
   private readonly api = inject(BidOpeningService);
 
   protected readonly label = rfqLabel(this.data.detail);
+  protected readonly vendors = this.data.detail.submissions.filter((s) => this.data.vendorIds.includes(s.rfqVendorId));
+  protected readonly leftOut = this.data.detail.submissions.length - this.vendors.length;
   protected readonly completes = this.data.detail.authorizedCount + 1 >= this.data.detail.requiredCount;
   protected readonly password = inject(FormBuilder).nonNullable.control('', Validators.required);
   protected readonly busy = signal(false);
@@ -76,7 +95,7 @@ export class AuthorizeDialogComponent {
     this.error.set(null);
     this.busy.set(true);
     try {
-      const res = await firstValueFrom(this.api.authorize(this.data.detail.rfqId, this.password.value));
+      const res = await firstValueFrom(this.api.authorize(this.data.detail.rfqId, this.password.value, this.data.vendorIds));
       this.password.reset('');
       this.ref.close(res.data);
     } catch (err) {
@@ -85,10 +104,5 @@ export class AuthorizeDialogComponent {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  protected forgot(): void {
-    this.password.reset('');
-    this.ref.close('forgot');
   }
 }

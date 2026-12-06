@@ -121,6 +121,8 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly own = signal<RfqVendorResponse | null>(null);
   protected readonly prices = signal<PriceRow[]>([]);
   protected readonly otherCharges = signal<RfqOtherCharge[]>([]);
+  /** Optional charges: quoted on their own, never added to the quotation total. */
+  protected readonly optionalCharges = signal<RfqOtherCharge[]>([]);
   protected readonly checklist = signal<RfqChecklistItem[]>([]);
   protected readonly compliances = signal<ComplianceRow[]>([]);
   protected readonly technicalDeviations = signal<RfqDeviation[]>([]);
@@ -150,7 +152,8 @@ export class RfqVendorResponseComponent implements OnInit {
     const items = rows.reduce((s, r) => s + (r.total ?? 0), 0);
     const usd = rows.reduce((s, r) => s + (r.usd ?? 0), 0);
     const charges = this.otherCharges().reduce((s, c) => s + (c.amount ?? 0), 0);
-    return { items: round(items), usd: round(usd), charges: round(charges), grand: round(items + charges) };
+    const optional = this.optionalCharges().reduce((s, c) => s + (c.amount ?? 0), 0);
+    return { items: round(items), usd: round(usd), charges: round(charges), grand: round(items + charges), optional: round(optional) };
   });
 
   // ── Qualification ────────────────────────────────────────────────
@@ -245,6 +248,7 @@ export class RfqVendorResponseComponent implements OnInit {
       };
     }));
     this.otherCharges.set((own?.otherCharges ?? []).map((c) => ({ ...c })));
+    this.optionalCharges.set((own?.optionalCharges ?? []).map((c) => ({ ...c })));
     this.checklist.set((own?.checklist ?? []).map((c) => ({ ...c })));
     this.technicalDeviations.set((own?.deviations ?? []).filter((d) => d.category !== 'COMMERCIAL').map((d) => ({ ...d })));
     this.commercialDeviations.set((own?.deviations ?? []).filter((d) => d.category === 'COMMERCIAL').map((d) => ({ ...d })));
@@ -295,6 +299,12 @@ export class RfqVendorResponseComponent implements OnInit {
     this.otherCharges.update((l) => l.map((c, x) => (x === i ? { ...c, ...patch } : c)));
   }
   protected removeCharge(i: number): void { this.otherCharges.update((l) => l.filter((_, x) => x !== i)); }
+
+  protected addOptional(): void { this.optionalCharges.update((l) => [...l, { title: '', amount: null }]); }
+  protected setOptional(i: number, patch: Partial<RfqOtherCharge>): void {
+    this.optionalCharges.update((l) => l.map((c, x) => (x === i ? { ...c, ...patch } : c)));
+  }
+  protected removeOptional(i: number): void { this.optionalCharges.update((l) => l.filter((_, x) => x !== i)); }
 
   protected setChecklist(key: string, patch: Partial<RfqChecklistItem>): void {
     this.checklist.update((l) => l.map((c) => (c.key === key ? { ...c, ...patch } : c)));
@@ -349,6 +359,9 @@ export class RfqVendorResponseComponent implements OnInit {
     }
     if (!this.priceFree()) this.otherCharges().forEach((c, i) => {
       if (!c.title.trim() || c.amount == null) out.push(`Other charge ${i + 1}: enter the title and the amount.`);
+    });
+    if (!this.priceFree()) this.optionalCharges().forEach((c, i) => {
+      if (!c.title.trim() || c.amount == null) out.push(`Optional charge ${i + 1}: enter the title and the amount.`);
     });
     for (const c of this.checklist()) {
       if (c.provided === false && !c.reason?.trim()) out.push(`Checklist — ${c.label}: give the reason it is not included.`);
@@ -405,6 +418,7 @@ export class RfqVendorResponseComponent implements OnInit {
         deliveryDuration: r.deliveryDuration?.trim() || null, remarks: r.remarks?.trim() || null,
       })),
       otherCharges: this.priceFree() ? [] : this.otherCharges().map((c) => ({ title: c.title.trim(), description: c.description?.trim() || null, amount: c.amount ?? 0 })),
+      optionalCharges: this.priceFree() ? [] : this.optionalCharges().map((c) => ({ title: c.title.trim(), description: c.description?.trim() || null, amount: c.amount ?? 0 })),
       checklist: this.checklist().map((c) => ({ key: c.key, provided: c.provided, reason: c.reason?.trim() || null })),
       compliances: this.compliances().map((c) => ({
         id: c.id, vendorResponse: c.vendorResponse?.trim() || null, compliant: c.compliant, remarks: c.remarks?.trim() || null,

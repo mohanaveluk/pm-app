@@ -38,6 +38,7 @@ async function setup(hasPermission: (permission: string) => boolean, external = 
           hasPermission,
           hasAnyPermission: (perms: string[]) => perms.some(hasPermission),
           isExternal: signal(external),
+          isVendor: signal(external),
         },
       },
       { provide: MENU_DATA_SOURCE, useValue: { getMenu: () => of(FAKE_MENU) } },

@@ -59,10 +59,51 @@
           </button>
         }
         @if (r && canDownload()) {
-          <button mat-stroked-button (click)="downloadPdf()" [disabled]="downloading()" matTooltip="Download this revision as a PDF">
-            @if (downloading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
-            Download PDF
-          </button>
+          @if (perm.viewer === 'VENDOR' || !r.vendors.length) {
+            <button mat-stroked-button (click)="downloadPdf()" [disabled]="downloading()" matTooltip="Download this revision as a PDF">
+              @if (downloading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
+              Download PDF
+            </button>
+          } @else {
+            <!-- One PDF per vendor: the vendor picked on the Price Schedule first, then any vendor, then the complete package. -->
+            <button mat-stroked-button [matMenuTriggerFor]="pdfMenu" [disabled]="downloading()" matTooltip="Download the RFQ as a PDF for one vendor">
+              @if (downloading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
+              Download PDF <mat-icon iconPositionEnd>arrow_drop_down</mat-icon>
+            </button>
+            <mat-menu #pdfMenu="matMenu" class="rw-pdf-menu">
+              @if (selectedResponse(); as sel) {
+                <div class="rw-menu-label" mat-menu-item disabled>{{ sel.vendorName }} (selected on the Price Schedule)</div>
+                @if (sel.status === 'RESPONDED') {
+                  <button mat-menu-item (click)="downloadPdf({ rfqVendorId: sel.id, withResponse: true })">
+                    <mat-icon>description</mat-icon> With its response
+                  </button>
+                }
+                <button mat-menu-item (click)="downloadPdf({ rfqVendorId: sel.id, withResponse: false })">
+                  <mat-icon>article</mat-icon> RFQ only (without response)
+                </button>
+                <mat-divider />
+              }
+              <button mat-menu-item [matMenuTriggerFor]="pdfVendors"><mat-icon>storefront</mat-icon> Another vendor</button>
+              <button mat-menu-item (click)="downloadPdf()" matTooltip="Every vendor and every response in one PDF" matTooltipPosition="left">
+                <mat-icon>library_books</mat-icon> All vendors (complete package)
+              </button>
+            </mat-menu>
+            <mat-menu #pdfVendors="matMenu">
+              @for (v of r.vendors; track v.id) {
+                <button mat-menu-item [matMenuTriggerFor]="pdfVendor" [matMenuTriggerData]="{ v: v }">
+                  <mat-icon>{{ v.status === 'RESPONDED' ? 'mark_email_read' : 'mail_outline' }}</mat-icon> {{ v.vendorName }}
+                </button>
+              }
+            </mat-menu>
+            <mat-menu #pdfVendor="matMenu">
+              <ng-template matMenuContent let-v="v">
+                @if (v.status === 'RESPONDED') {
+                  <button mat-menu-item (click)="downloadPdf({ rfqVendorId: v.id, withResponse: true })"><mat-icon>description</mat-icon> With its response</button>
+                }
+                <button mat-menu-item (click)="downloadPdf({ rfqVendorId: v.id, withResponse: false })"><mat-icon>article</mat-icon> RFQ only (without response)</button>
+              </ng-template>
+            </mat-menu>
+          }
         }
         @if (r && perm.allowedStatuses.length) {
           <button mat-stroked-button [matMenuTriggerFor]="statusMenu" [disabled]="saving()"><mat-icon>swap_horiz</mat-icon> Status</button>
@@ -155,6 +196,10 @@
         <div class="rw-sealed" role="status"><mat-icon>lock</mat-icon>
           <span><strong>Sealed Bid</strong> – Prices are restricted until the required bid opening authorization is completed.</span>
           @if (canBidOpen) { <a mat-button class="rw-sealed__link" [routerLink]="['/bid-opening', rfq()!.id]"><mat-icon>lock_open</mat-icon> Go to Bid Opening</a> }
+        </div>
+      } @else if (leftSealed().length) {
+        <div class="rw-sealed" role="status"><mat-icon>lock</mat-icon>
+          <span><strong>Bids Opened</strong> – for the selected vendors only. Not opened: {{ leftSealed().join(', ') }}. Their prices stay sealed on this revision — to consider them, ask for prices again in a new revision.</span>
         </div>
       }
       @if (responses().length) {
@@ -278,16 +323,15 @@
           </mat-form-field>
 
           <h4 class="rw-subtitle">Materials
-            <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Quote materials from approved Material Requisitions (within their balance), straight from the Material Master, or — for a Budgetary RFQ — from an uploaded material list (Excel or PDF). A material can be on the RFQ only once.' }" />
+            <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Quote materials from approved Material Requisitions (within their balance), straight from the Material Master, or from an uploaded material list (Excel or PDF) — for any type of RFQ. A material can be on the RFQ only once.' }" />
           </h4>
           @if (buyer) {
             <mat-radio-group #sourceGroup="matRadioGroup" class="rw-source" [value]="materialSource()" (change)="onMaterialSourceChange($event.value, sourceGroup)" aria-label="Material source">
               <mat-radio-button value="MATERIAL_REQUISITION">MATERIAL REQUISITION</mat-radio-button>
               <mat-radio-button value="MATERIAL_MASTER">MATERIAL MASTER</mat-radio-button>
               <mat-radio-button value="PURCHASE_ORDER" disabled [matTooltip]="purchaseOrderHint">PURCHASE ORDER</mat-radio-button>
-              <mat-radio-button value="FILE_UPLOAD" [disabled]="!uploadAllowed() && materialSource() !== 'FILE_UPLOAD'" [matTooltip]="uploadAllowed() ? 'Excel (.xlsx / .csv) or PDF material list' : fileUploadHint">UPLOAD FILE</mat-radio-button>
+              <mat-radio-button value="FILE_UPLOAD" matTooltip="Excel (.xlsx / .csv) or PDF material list">UPLOAD FILE</mat-radio-button>
             </mat-radio-group>
-            @if (!uploadAllowed() && materialSource() !== 'FILE_UPLOAD') { <p class="rw-muted rw-small">Upload File is available when the RFQ Type is Budgetary. Purchase Order: {{ purchaseOrderHint }}</p> }
           }
           @if (materialSource() === 'MATERIAL_REQUISITION') {
             <ng-container [ngTemplateOutlet]="mrPicker" />
@@ -304,15 +348,20 @@
             <div class="rw-upload">
               <div class="rw-upload__bar">
                 <input #listFiles type="file" multiple hidden [attr.accept]="materialListAccept" (change)="onMaterialListFiles($event)" />
-                <button mat-stroked-button color="primary" type="button" (click)="listFiles.click()" [disabled]="readingList() || !uploadAllowed()">
+                <button mat-stroked-button color="primary" type="button" (click)="listFiles.click()" [disabled]="readingList()">
                   @if (readingList()) { <mat-spinner diameter="16" /> } @else { <mat-icon>upload_file</mat-icon> }
                   {{ readingList() ? 'Reading…' : 'Upload material list' }}
+                </button>
+                <button mat-button color="primary" type="button" (click)="downloadMaterialListTemplate()" [disabled]="downloadingTemplate()"
+                        matTooltip="Excel template: Sr# | Material Name | Unit | RFQ Quantity">
+                  @if (downloadingTemplate()) { <mat-spinner diameter="16" /> } @else { <mat-icon>download</mat-icon> }
+                  Download template
                 </button>
                 <span class="rw-muted">{{ uploadLineCount() }} line{{ uploadLineCount() === 1 ? '' : 's' }} on the price schedule</span>
               </div>
               <p class="rw-muted rw-small">
-                <strong>Excel / CSV</strong> — a header row with <em>Item Code</em> (optional), <em>Description</em>, <em>UOM</em> and <em>Quantity</em>; every row becomes a price-schedule line.
-                <strong>PDF</strong> — attached for the vendors, with one lump-sum line ("as per the attached material list") for the budgetary price. Max 5 MB per file.
+                <strong>Excel / CSV</strong> — fill the template: <em>Sr#</em> | <em>Material Name</em> | <em>Unit</em> | <em>RFQ Quantity</em>; every row becomes a price-schedule line.
+                <strong>PDF</strong> — attached for the vendors, with one lump-sum line ("as per the attached material list") to price. Max 5 MB per file.
               </p>
               <app-rfq-documents [(documents)]="documents" section="MATERIAL_LIST" title="Material List" [editable]="buyer" [uploadable]="false" emptyText="No material list uploaded yet." />
             </div>
@@ -540,6 +589,29 @@
                     <tr><td class="rg-empty" colspan="4"><span>No other charges.</span></td></tr>
                   }
                 </tbody>
+              </table>
+            </div>
+            <h4 class="rw-subtitle">Optional Charges — {{ s.vendorName }}
+              <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Charges the vendor quotes as options. They stand alone: they are not part of the quotation total.' }" />
+            </h4>
+            <div class="rg-scroll">
+              <table class="pl-grid-table rg-table rw-charges" aria-label="Optional charges">
+                <thead><tr><th class="rg-sr">#</th><th>Title</th><th>Charge Description</th><th class="rg-num" style="width: 200px">Amount {{ s.quotedCurrency ? '(' + s.quotedCurrency + ')' : '' }}</th></tr></thead>
+                <tbody>
+                  @for (c of s.optionalCharges ?? []; track $index; let i = $index) {
+                    <tr><td class="rg-sr">{{ i + 1 }}</td><td>{{ c.title }}</td><td class="rg-pre">{{ c.description || '—' }}</td><td class="rg-num">{{ c.amount | number: '1.2-4' }}</td></tr>
+                  } @empty {
+                    <tr><td class="rg-empty" colspan="4"><span>No optional charges.</span></td></tr>
+                  }
+                </tbody>
+                @if (s.optionalChargesTotal != null) {
+                  <tfoot>
+                    <tr class="rw-total">
+                      <td colspan="3" class="rg-num">Optional charges total <span class="rw-muted">(not included in the quotation total)</span></td>
+                      <td class="rg-num"><strong>{{ s.optionalChargesTotal | number: '1.2-4' }} {{ s.quotedCurrency || '' }}</strong></td>
+                    </tr>
+                  </tfoot>
+                }
               </table>
             </div>
           }

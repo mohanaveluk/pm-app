@@ -15,6 +15,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatDividerModule } from '@angular/material/divider';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatRadioGroup, MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
@@ -37,7 +38,7 @@ import { RfqMaterialPickerComponent, RfqMaterialPickerData } from '../components
 import {
   COMMERCIAL_FIELDS, RFQ_ADDITIONAL_QUALIFICATION_HINT, RFQ_DEFAULT_CHECKLIST, RFQ_EMAIL_STATUS_LABELS, RFQ_NDA_LABELS,
   RFQ_NO_BALANCE_MESSAGE, RFQ_NUMBER_PATTERN, RFQ_STATUS_HINTS,
-  FILE_UPLOAD_TYPE_HINT, PURCHASE_ORDER_SOURCE_HINT, RFQ_ITEM_SOURCE_LABELS, RfqItemSource, RfqMaterialListRow, RfqMaterialOption,
+  PURCHASE_ORDER_SOURCE_HINT, RFQ_ITEM_SOURCE_LABELS, RfqItemSource, RfqMaterialListRow, RfqMaterialOption,
   RFQ_VENDOR_STATUS_LABELS, Rfq, RfqChecklistItem, RfqCompliance, RfqDeviation, RfqDocument, RfqDocumentSection,
   RfqEmailStatus, RfqNdaScope, RfqPermissions, RfqRequisitionOption, RfqSaveRequest, RfqShareResult, RfqSourceDeviation,
   RfqSourceDocument, RfqSourceItem, RfqStatus, RfqTextField, RfqTextFields, RfqVendorOption, RfqVendorResponse,
@@ -148,7 +149,7 @@ const num = (v: string): number | null => {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe, DecimalPipe, NgTemplateOutlet, MatButtonModule, MatCheckboxModule, MatChipsModule, MatDatepickerModule,
-    MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatProgressSpinnerModule, MatRadioModule,
+    MatDividerModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatProgressSpinnerModule, MatRadioModule,
     MatSelectModule, MatSlideToggleModule, MatTabsModule, MatTooltipModule, RouterLink,
     RfqDocumentsComponent, RfqDeviationTableComponent, RfqVendorPickerComponent, RequisitionHistoryComponent,
   ],
@@ -307,11 +308,9 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected readonly materialListCount = computed(() => this.documents().filter((d) => d.section === 'MATERIAL_LIST').length);
   protected readonly sourceLabels = RFQ_ITEM_SOURCE_LABELS;
   protected readonly purchaseOrderHint = PURCHASE_ORDER_SOURCE_HINT;
-  protected readonly fileUploadHint = FILE_UPLOAD_TYPE_HINT;
   protected readonly materialListAccept = MATERIAL_LIST_ACCEPT;
   protected readonly readingList = signal(false);
-  /** Upload File needs a Budgetary RFQ. */
-  protected readonly uploadAllowed = computed(() => this.header().ndaScope === 'BUDGETARY');
+  protected readonly downloadingTemplate = signal(false);
   /** Access history: administrators of the organization (the API checks again). */
   protected readonly canSeeAccessHistory = AUDIT_READER_ROLES.includes(inject(AuthService).role());
   /** Requisition lines hidden because nothing is left to quote (and they are not on this RFQ). */
@@ -326,6 +325,12 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected readonly selectedResponse = computed<RfqVendorResponse | null>(() => {
     const list = this.responses();
     return list.find((r) => r.id === this.selectedResponseId()) ?? list.find((r) => r.status === 'RESPONDED') ?? list[0] ?? null;
+  });
+  /** After a partial opening: the vendors whose bids were left sealed on this revision. */
+  protected readonly leftSealed = computed(() => {
+    const r = this.rfq();
+    if (!r || r.bidsSealed || !r.sealedVendorIds?.length) return [];
+    return r.vendors.filter((v) => r.sealedVendorIds!.includes(v.id) && v.status === 'RESPONDED').map((v) => v.vendorName);
   });
   protected readonly quoteFor = computed(() => new Map((this.selectedResponse()?.quotes ?? []).map((q) => [q.rfqItemId, q])));
   protected readonly answerFor = computed(() => new Map((this.selectedResponse()?.complianceAnswers ?? []).map((a) => [a.rfqComplianceId, a])));
@@ -369,10 +374,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     if (!h.subject?.trim()) out.push('Enter the subject (RFQ Letter)');
     if (this.materialSource() === 'MATERIAL_REQUISITION' && !this.requisitionIds().length) out.push('Select at least one material requisition (RFQ Letter)');
     if (this.materialSource() === 'MATERIAL_MASTER' && !this.masterLineCount()) out.push('Add materials from the Material Master (Price Schedule)');
-    if (this.materialSource() === 'FILE_UPLOAD') {
-      if (h.ndaScope !== 'BUDGETARY') out.push(FILE_UPLOAD_TYPE_HINT);
-      if (!this.uploadLineCount()) out.push('Upload the material list (RFQ Letter → Materials)');
-    }
+    if (this.materialSource() === 'FILE_UPLOAD' && !this.uploadLineCount()) out.push('Upload the material list (RFQ Letter → Materials)');
     if (this.materialSource() === 'PURCHASE_ORDER') out.push(PURCHASE_ORDER_SOURCE_HINT);
     if (!this.includedLines().length) out.push('Add at least one item with an RFQ quantity (Price Schedule)');
     return [...out, ...this.buyerIssues()];
@@ -638,15 +640,9 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     this.patch({ sealedBid: checked });
   }
 
-  /** Choosing a type: a sealed bid keeps to the priced types; leaving Budgetary drops an uploaded material list. */
+  /** Choosing a type: a sealed bid keeps to the priced types (every material source works with every type). */
   protected async onRfqType(type: RfqNdaScope, group: MatRadioGroup): Promise<void> {
     const h = this.header();
-    if (type !== 'BUDGETARY' && this.materialSource() === 'FILE_UPLOAD') {
-      const ok = await this.dropOtherSources('MATERIAL_REQUISITION', `Change the RFQ Type to ${RFQ_NDA_LABELS[type]}?`,
-        'An uploaded material list is only for Budgetary RFQs, so the material source goes back to Material Requisition. ');
-      if (!ok) { group.value = h.ndaScope; return; }
-      this.materialSource.set('MATERIAL_REQUISITION');
-    }
     if (!h.sealedBid || this.sealedAllowed(type)) { this.patch({ ndaScope: type }); return; }
     const ok = await this.confirm({
       title: 'Turn off Sealed Bid?', icon: 'lock_open', color: 'primary', confirmText: 'Turn off Sealed Bid', cancelText: 'Keep current type',
@@ -942,12 +938,31 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     this.tabIndex.set(RFQ_TABS[tab]);
   }
 
-  protected async downloadPdf(): Promise<void> {
+  /** The Excel template of the material list (Sr# | Material Name | Unit | RFQ Quantity). */
+  protected async downloadMaterialListTemplate(): Promise<void> {
+    if (this.downloadingTemplate()) return;
+    this.downloadingTemplate.set(true);
+    try {
+      await this.service.downloadMaterialListTemplate();
+    } catch (err) {
+      this.toast(this.messageOf(err, 'Unable to download the template.'), true);
+    } finally {
+      this.downloadingTemplate.set(false);
+    }
+  }
+
+  /**
+   * The RFQ as a PDF. The company downloads one vendor's copy — the vendor
+   * picked on the Price Schedule (or in the menu) — with its response or the
+   * RFQ alone; "all vendors" stays available as the complete package.
+   */
+  protected async downloadPdf(target: { rfqVendorId: string; withResponse: boolean } | null = null): Promise<void> {
     const rfq = this.rfq();
     if (!rfq || this.downloading()) return;
     this.downloading.set(true);
     try {
-      await this.service.downloadPdf(rfq);
+      const vendor = target ? rfq.vendors.find((v) => v.id === target.rfqVendorId) : null;
+      await this.service.downloadPdf(rfq, target && vendor ? { ...target, vendorName: vendor.vendorName } : null);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {
@@ -995,9 +1010,9 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected async onMaterialSourceChange(next: RfqItemSource, group?: MatRadioGroup): Promise<void> {
     const previous = this.materialSource();
     if (next === previous) return;
-    if (next === 'PURCHASE_ORDER' || (next === 'FILE_UPLOAD' && !this.uploadAllowed())) {
+    if (next === 'PURCHASE_ORDER') {
       if (group) group.value = previous;
-      this.toast(next === 'PURCHASE_ORDER' ? PURCHASE_ORDER_SOURCE_HINT : FILE_UPLOAD_TYPE_HINT, true);
+      this.toast(PURCHASE_ORDER_SOURCE_HINT, true);
       return;
     }
     this.materialSource.set(next);
@@ -1048,7 +1063,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
-    if (!files.length || !this.uploadAllowed()) return;
+    if (!files.length) return;
     this.readingList.set(true);
     try {
       for (const file of files) await this.readMaterialList(file);
@@ -1088,7 +1103,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
       }]);
       const lines = pdf
         // A PDF cannot be read line by line: one lump-sum line, unless lines are already there.
-        ? (this.uploadLineCount() ? [] : [{ itemCode: null, description: `Budgetary quotation as per the attached material list (${file.name})`, uom: PDF_LUMP_SUM_UOM, quantity: 1 }])
+        ? (this.uploadLineCount() ? [] : [{ itemCode: null, description: `Quotation as per the attached material list (${file.name})`, uom: PDF_LUMP_SUM_UOM, quantity: 1 }])
         : rows;
       this.schedule.update((list) => [...list, ...lines.map((r): ScheduleRow => ({
         key: uploadKey(), id: null, source: 'FILE_UPLOAD', requisitionItemId: null, materialId: null, requisitionId: null,

@@ -29,6 +29,8 @@ export class AuthService {
   readonly isOrgAdmin = computed(() => this.role() === 'OrganizationAdmin');
   /** A vendor account: it sees only the vendor screens (RFQs issued to its vendor). */
   readonly isExternal = computed(() => this.currentUser()?.isExternal === true);
+  /** A vendor account itself (ExternalUser / Vendor role), as opposed to other external accounts (Client, BidOpener…). */
+  readonly isVendor = computed(() => this.currentUser()?.isVendor === true);
 
   constructor() {
     const user = this.tokenStorage.getUser();
@@ -124,6 +126,7 @@ export class AuthService {
       organizationId: u['organizationId'] as string,
       mobile: (u['mobile'] as string | null) ?? undefined,
       isExternal: u['is_internal'] === false || u['is_internal'] === 0 || VENDOR_ROLES.includes(u['roleName'] as string),
+      isVendor: VENDOR_ROLES.includes(u['roleName'] as string),
     };
     this.tokenStorage.setSession(res.access_token, res.refresh_token, user);
     // A fresh sign-in always starts from project selection (company users).

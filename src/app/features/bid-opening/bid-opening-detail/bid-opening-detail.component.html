@@ -26,7 +26,7 @@
           <div><dt>Bid closing date</dt><dd>{{ d.bidClosingDate ? (d.bidClosingDate | date: 'mediumDate') : '—' }}</dd></div>
           <div><dt>Responses received</dt><dd>{{ d.responseCount }} of {{ d.vendorCount }} vendors</dd></div>
           <div><dt>Authorizations</dt><dd>{{ d.authorizedCount }} of {{ d.requiredCount }} required</dd></div>
-          @if (d.openedAt) { <div><dt>Prices released</dt><dd>{{ d.openedAt | date: 'medium' }}</dd></div> }
+          @if (d.openedAt) { <div><dt>Bids opened</dt><dd>{{ d.openedAt | date: 'medium' }}</dd></div> }
         </dl>
         <div class="bod-meter" role="progressbar" [attr.aria-valuenow]="d.authorizedCount" aria-valuemin="0" [attr.aria-valuemax]="d.requiredCount"
           [attr.aria-label]="d.authorizedCount + ' of ' + d.requiredCount + ' authorizations'">
@@ -35,26 +35,74 @@
 
         <div class="bod-action">
           @if (d.stage === 'OPENED') {
-            <p class="bod-note bod-note--ok"><mat-icon>lock_open</mat-icon> The required authorizations are complete — the vendors' prices are released.</p>
+            <p class="bod-note bod-note--ok"><mat-icon>lock_open</mat-icon> Bids Opened — the prices of the selected vendors are released. Bids that were not selected stay sealed on this revision.</p>
             @if (canOpenRfq()) {
               <a mat-flat-button color="primary" [routerLink]="['/rfqs', d.rfqId]"><mat-icon>request_quote</mat-icon> Open the RFQ</a>
             }
           } @else if (d.canAuthorize && !d.blockedReason) {
             <p class="bod-note"><mat-icon>info</mat-icon>
-              @if (d.authorizedCount + 1 >= d.requiredCount) { Your authorization completes the quorum and releases the prices immediately. }
-              @else { Authorize with your Bid Opening Authorization Password. The prices stay sealed until {{ d.requiredCount }} authorizers have authorized. }
+              @if (d.authorizedCount + 1 >= d.requiredCount) { Your authorization completes the quorum and opens the selected bids immediately. }
+              @else { Authorize with your sign-in password. The bids stay sealed until {{ d.requiredCount }} authorizers have authorized. }
             </p>
-            <button mat-flat-button color="primary" (click)="authorize()"><mat-icon>verified_user</mat-icon> Authorize Bid Opening</button>
-          } @else if (d.canAuthorize && !d.hasPassword) {
-            <p class="bod-note bod-note--warn"><mat-icon>key</mat-icon> {{ d.blockedReason }}</p>
-            <button mat-flat-button color="primary" (click)="setPassword(true)"><mat-icon>key</mat-icon> Set Bid Opening Password</button>
+            <button mat-flat-button color="primary" (click)="authorize()" [disabled]="!selection().length"
+                    [matTooltip]="selection().length ? '' : 'Tick the vendor submissions to open'">
+              <mat-icon>verified_user</mat-icon> Authorize Bid Opening
+            </button>
+          } @else if (d.canAuthorize && !d.validated) {
+            <p class="bod-note bod-note--warn"><mat-icon>how_to_reg</mat-icon> {{ d.blockedReason }}</p>
+            <button mat-flat-button color="primary" (click)="validateUser()"><mat-icon>how_to_reg</mat-icon> Validate User</button>
           } @else {
             <p class="bod-note"><mat-icon>{{ d.authorizedByMe ? 'check_circle' : 'schedule' }}</mat-icon> {{ d.blockedReason }}</p>
           }
-          @if (d.hasPassword && d.canAuthorize) {
-            <button mat-button (click)="setPassword(false)"><mat-icon>lock_reset</mat-icon> Forgot Bid Opening Password?</button>
-          }
         </div>
+      </div>
+
+      <div class="bod-card bod-card--wide">
+        <h2>Vendor submissions</h2>
+        @if (choosing()) {
+          <p class="bod-muted">Tick the submissions to open. The other authorizers authorize the same choice. Bids left unticked stay sealed on this revision and cannot be opened later — their prices come back only through a new revision of the RFQ.</p>
+        } @else if (d.selectedVendorIds) {
+          <p class="bod-muted">{{ d.stage === 'OPENED' ? 'Opened' : 'Being opened' }}: {{ d.selectedVendorIds.length }} of {{ d.submissions.length }} submissions (chosen by the first authorizer).</p>
+        }
+        <table class="bod-subs" aria-label="Vendor submissions">
+          <thead>
+            <tr>
+              <th class="bod-subs__check">
+                @if (choosing()) {
+                  <mat-checkbox [checked]="allChosen()" [indeterminate]="chosen().length > 0 && !allChosen()" (change)="toggleAll($event.checked)"
+                    [disabled]="!d.submissions.length" aria-label="Select every submission" />
+                }
+              </th>
+              <th>Vendor</th>
+              <th>Submitted</th>
+              <th>Bid</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of d.submissions; track s.rfqVendorId) {
+              <tr [class.is-off]="s.selected === false">
+                <td class="bod-subs__check">
+                  @if (choosing()) {
+                    <mat-checkbox [checked]="chosen().includes(s.rfqVendorId)" (change)="toggle(s.rfqVendorId, $event.checked)" [attr.aria-label]="'Open ' + s.vendorName" />
+                  } @else if (s.selected) {
+                    <mat-icon class="bod-ok">check_box</mat-icon>
+                  } @else if (s.selected === false) {
+                    <mat-icon class="bod-muted">check_box_outline_blank</mat-icon>
+                  }
+                </td>
+                <td>{{ s.vendorName }}@if (s.vendorCode) { <span class="bod-muted"> · {{ s.vendorCode }}</span> }</td>
+                <td>{{ s.respondedAt ? (s.respondedAt | date: 'medium') : '—' }}</td>
+                <td>
+                  @if (s.selected === null) { <span class="bod-tag">Sealed</span> }
+                  @else if (s.selected) { <span class="bod-tag bod-tag--ok">{{ d.stage === 'OPENED' ? 'Opened' : 'To open' }}</span> }
+                  @else { <span class="bod-tag bod-tag--off">{{ d.stage === 'OPENED' ? 'Not opened — next revision' : 'Stays sealed' }}</span> }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="4" class="bod-muted">No vendor has submitted a response yet.</td></tr>
+            }
+          </tbody>
+        </table>
       </div>
 
       <div class="bod-card">

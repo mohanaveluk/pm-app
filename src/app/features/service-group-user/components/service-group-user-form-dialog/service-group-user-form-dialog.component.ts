@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, afterNextRender, computed, inject, Injector, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import {
@@ -58,6 +58,8 @@ export class ServiceGroupUserFormDialogComponent implements OnInit {
   private readonly dialogRef = inject(MatDialogRef<ServiceGroupUserFormDialogComponent, ServiceGroupUserFormDialogResult>);
   private readonly dialog = inject(MatDialog);
   private readonly snack = inject(MatSnackBar);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly store = inject(ServiceGroupUserStore);
   protected readonly data = inject<ServiceGroupUserFormDialogData>(MAT_DIALOG_DATA);
 
@@ -112,7 +114,7 @@ export class ServiceGroupUserFormDialogComponent implements OnInit {
       return;
     }
     this.form.controls.serviceGroupId.valueChanges.subscribe((id) => this.onServiceGroupChange(id));
-    this.addUserRow();
+    this.userRows.push(this.buildUserRow());
   }
 
   private async loadGroup(serviceGroupId: string): Promise<void> {
@@ -142,7 +144,7 @@ export class ServiceGroupUserFormDialogComponent implements OnInit {
           }),
         );
       }
-      if (this.userRows.length === 0) this.addUserRow();
+      if (this.userRows.length === 0) this.userRows.push(this.buildUserRow());
 
       this.form.markAsPristine();
       await this.loadPermissionPreview(serviceGroupId);
@@ -194,8 +196,14 @@ export class ServiceGroupUserFormDialogComponent implements OnInit {
     );
   }
 
+  /** The user's "Add User": the new row goes to the top of the list and gets the focus — no scrolling down. */
   addUserRow(): void {
-    this.userRows.push(this.buildUserRow());
+    this.userRows.insert(0, this.buildUserRow());
+    afterNextRender(() => {
+      const input = this.host.nativeElement.querySelector<HTMLInputElement>('.user-row input');
+      input?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      input?.focus({ preventScroll: true });
+    }, { injector: this.injector });
   }
 
   removeUserRow(index: number): void {
