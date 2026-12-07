@@ -411,11 +411,59 @@ th.rw-vcol { background: #fff6e5 !important; }
 .rfq-status--superseded { background: #f1f4f9; color: #6f87a3; }
 
 // ── Material source (RFQ Letter) ───────────────────────────────────
-.rw-source {
+.rw-source-title {
   display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 8px;
+  font-weight: 600;
+  mat-icon { color: var(--primary); font-size: 20px; width: 20px; height: 20px; }
+}
+// Source cards — the same look as "Select Material Source" on the Material Requisition.
+.rw-source {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.rw-source-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+
+  mat-icon { color: var(--primary); }
+
+  &:hover:not(.rw-source-card--disabled) { border-color: var(--primary); }
+  &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  &--selected {
+    border-color: var(--primary);
+    background: rgba(25, 118, 210, 0.06);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+
+  &--disabled { opacity: 0.55; cursor: not-allowed; }
+
+  &__label { font-weight: 600; font-size: 0.92rem; }
+  &__hint { font-size: 0.76rem; color: #6b7a99; }
+}
+.rw-cl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 4px 0 12px;
+  gap: 8px;
+  p { margin: 0; }
 }
 .rw-master {
   display: flex;
