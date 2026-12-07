@@ -326,12 +326,22 @@
             <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Quote materials from approved Material Requisitions (within their balance), straight from the Material Master, or from an uploaded material list (Excel or PDF) — for any type of RFQ. A material can be on the RFQ only once.' }" />
           </h4>
           @if (buyer) {
-            <mat-radio-group #sourceGroup="matRadioGroup" class="rw-source" [value]="materialSource()" (change)="onMaterialSourceChange($event.value, sourceGroup)" aria-label="Material source">
-              <mat-radio-button value="MATERIAL_REQUISITION">MATERIAL REQUISITION</mat-radio-button>
-              <mat-radio-button value="MATERIAL_MASTER">MATERIAL MASTER</mat-radio-button>
-              <mat-radio-button value="PURCHASE_ORDER" disabled [matTooltip]="purchaseOrderHint">PURCHASE ORDER</mat-radio-button>
-              <mat-radio-button value="FILE_UPLOAD" matTooltip="Excel (.xlsx / .csv) or PDF material list">UPLOAD FILE</mat-radio-button>
-            </mat-radio-group>
+            <p class="rw-source-title"><mat-icon>input</mat-icon> Select Material Source</p>
+            <div class="rw-source" role="radiogroup" aria-label="Material source">
+              @for (option of sourceOptions; track option.value) {
+                <button type="button" class="rw-source-card" role="radio"
+                  [class.rw-source-card--selected]="option.value === materialSource()"
+                  [class.rw-source-card--disabled]="!option.available"
+                  [attr.aria-checked]="option.value === materialSource()"
+                  [attr.aria-disabled]="!option.available"
+                  [matTooltip]="option.available ? '' : (option.unavailableReason ?? '')"
+                  (click)="chooseSource(option)">
+                  <mat-icon>{{ option.icon }}</mat-icon>
+                  <span class="rw-source-card__label">{{ option.label }}</span>
+                  <span class="rw-source-card__hint">{{ option.description }}</span>
+                </button>
+              }
+            </div>
           }
           @if (materialSource() === 'MATERIAL_REQUISITION') {
             <ng-container [ngTemplateOutlet]="mrPicker" />
@@ -363,7 +373,7 @@
                 <strong>Excel / CSV</strong> — fill the template: <em>Sr#</em> | <em>Material Name</em> | <em>Unit</em> | <em>RFQ Quantity</em>; every row becomes a price-schedule line.
                 <strong>PDF</strong> — attached for the vendors, with one lump-sum line ("as per the attached material list") to price. Max 5 MB per file.
               </p>
-              <app-rfq-documents [(documents)]="documents" section="MATERIAL_LIST" title="Material List" [editable]="buyer" [uploadable]="false" emptyText="No material list uploaded yet." />
+              <app-rfq-documents [documents]="documents()" (documentsChange)="onListDocumentsChange($event)" section="MATERIAL_LIST" title="Material List" [editable]="buyer" [uploadable]="false" emptyText="No material list uploaded yet." />
             </div>
           }
           @if (!buyer && materialListCount()) {
@@ -791,6 +801,47 @@
       <!-- Checklist (answered by each vendor) -->
       <mat-tab label="Checklist">
         <section class="rw-section">
+          @if (buyerEditable()) {
+            <!-- Draft: the buyer shapes the checklist each vendor will answer. -->
+            <div class="rw-cl-head">
+              <p class="rw-muted rw-small">The vendors answer these items (Yes / No, with the reason for No). Add or delete items until the RFQ is issued.</p>
+              <button mat-button type="button" (click)="resetChecklist()"><mat-icon>restart_alt</mat-icon> Restore defaults</button>
+            </div>
+            @for (group of [{ section: 'TECHNICAL', title: 'Technical offer must include', rows: checklistDraftTechnical() }, { section: 'COMMERCIAL', title: 'Commercial offer must include', rows: checklistDraftCommercial() }]; track group.section) {
+              <h4 class="rw-subtitle">{{ group.title }}</h4>
+              <div class="rg-scroll">
+                <table class="pl-grid-table rg-table" [attr.aria-label]="group.title">
+                  <thead><tr><th class="rg-sr">#</th><th>Item</th><th class="rg-actions"><span class="cdk-visually-hidden">Delete</span></th></tr></thead>
+                  <tbody>
+                    @for (c of group.rows; track c.uid; let i = $index) {
+                      <tr>
+                        <td class="rg-sr">{{ i + 1 }}</td>
+                        <td>
+                          <input class="rg-input" [id]="'cl-' + c.uid" maxlength="200" [value]="c.label" placeholder="e.g. Test certificates"
+                            [class.rg-input--error]="attempted() && !c.label.trim()"
+                            (input)="setChecklistLabel(c.uid, valueOf($event))" [attr.aria-label]="group.title + ' item ' + (i + 1)" />
+                        </td>
+                        <td class="rg-actions">
+                          <button mat-icon-button type="button" matTooltip="Delete" (click)="removeChecklistItem(c.uid)" [attr.aria-label]="'Delete ' + (c.label || 'item ' + (i + 1))">
+                            <mat-icon>delete_outline</mat-icon>
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr><td class="rg-empty" colspan="3"><span>No items in this section.</span></td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="rg-bar">
+                <span [matTooltip]="checklistFull() ? 'An RFQ can carry at most 100 checklist items' : ''">
+                  <button mat-stroked-button color="primary" type="button" (click)="addChecklistItem($any(group.section))" [disabled]="checklistFull()">
+                    <mat-icon>add</mat-icon> Add Item
+                  </button>
+                </span>
+              </div>
+            }
+          } @else {
           <ng-container [ngTemplateOutlet]="responsePicker" />
           @for (group of [{ title: 'Technical offer must include', rows: checklistTechnical() }, { title: 'Commercial offer must include', rows: checklistCommercial() }]; track group.title) {
             <h4 class="rw-subtitle">{{ group.title }}</h4>
@@ -813,6 +864,7 @@
                 </tbody>
               </table>
             </div>
+          }
           }
         </section>
       </mat-tab>

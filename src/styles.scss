@@ -72,6 +72,7 @@ html.dark-theme {
   --nav-border:    var(--border);
   --header-bg:     var(--card);
   --header-fg:     var(--mat-sys-on-surface);
+  --mat-dialog-headline-padding: 16px 24px 13px;
 }
 
 @mixin nav-preset($bg, $header: null) {

@@ -4,7 +4,8 @@ import { Subject, debounceTime, distinctUntilChanged, lastValueFrom } from 'rxjs
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -27,7 +28,8 @@ export interface RfqMaterialPickerData {
  * a searchable (code, description, group, commodity, manufacturer), paged
  * table with multi-select. A material already on the RFQ cannot be picked
  * again — one brought in by a requisition says so. The selection survives
- * paging and searching. Closes with the picked materials.
+ * paging and searching. Closes with the picked materials. Once materials are
+ * ticked, Esc / a click outside no longer close it: Cancel asks first.
  */
 @Component({
   selector: 'app-rfq-material-picker',
@@ -41,6 +43,8 @@ export class RfqMaterialPickerComponent implements OnInit {
   private readonly ref = inject(MatDialogRef<RfqMaterialPickerComponent, RfqMaterialOption[]>);
   private readonly data = inject<RfqMaterialPickerData>(MAT_DIALOG_DATA);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  private confirming = false;
   private readonly search$ = new Subject<string>();
 
   protected readonly pageSizes = [10, 25, 50];
@@ -68,6 +72,7 @@ export class RfqMaterialPickerComponent implements OnInit {
     !this.allPageSelected() && this.selectablePageRows().some((r) => this.picked().has(r.materialId)));
 
   ngOnInit(): void {
+    this.guardClosing();
     this.search$.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)).subscribe((term) => {
       this.search.set(term);
       this.page.set(1);
@@ -118,7 +123,35 @@ export class RfqMaterialPickerComponent implements OnInit {
 
   protected add(): void { this.ref.close([...this.picked().values()]); }
 
-  protected cancel(): void { this.ref.close([]); }
+  /** Cancel / Esc / click outside: closes at once with nothing ticked, otherwise after confirming. */
+  protected async cancel(): Promise<void> {
+    const count = this.picked().size;
+    if (!count) { this.ref.close([]); return; }
+    if (this.confirming) return;
+    this.confirming = true;
+    try {
+      const ok = await lastValueFrom(this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(ConfirmDialogComponent, {
+        width: '440px',
+        data: {
+          title: 'Discard the selected materials?',
+          message: `You have selected ${count} material${count === 1 ? '' : 's'}. Close the dialog without adding ${count === 1 ? 'it' : 'them'}?`,
+          confirmText: 'Discard and close', cancelText: 'Keep selecting', icon: 'warning', color: 'warn',
+        },
+      }).afterClosed(), { defaultValue: false });
+      if (ok) this.ref.close([]);
+    } finally {
+      this.confirming = false;
+    }
+  }
+
+  /** Esc and clicks outside go through cancel(), so a selection is never lost by accident. */
+  private guardClosing(): void {
+    this.ref.disableClose = true;
+    this.ref.backdropClick().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => void this.cancel());
+    this.ref.keydownEvents().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => {
+      if (e.key === 'Escape') { e.preventDefault(); void this.cancel(); }
+    });
+  }
 
   private async load(): Promise<void> {
     this.loading.set(true);

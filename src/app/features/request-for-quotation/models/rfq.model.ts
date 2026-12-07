@@ -104,6 +104,23 @@ export const RFQ_ITEM_SOURCE_LABELS: Record<RfqItemSource, string> = {
 
 /** Shown on the disabled Purchase Order source (there is no Purchase Order module yet). */
 export const PURCHASE_ORDER_SOURCE_HINT = 'Available once Purchase Orders are live — materials of earlier Purchase Orders will be listed here.';
+
+/** A material source card ("Select Material Source", as on the Material Requisition). */
+export interface RfqSourceOption {
+  value: RfqItemSource;
+  label: string;
+  icon: string;
+  description: string;
+  available: boolean;
+  unavailableReason?: string;
+}
+
+export const RFQ_SOURCE_OPTIONS: readonly RfqSourceOption[] = [
+  { value: 'MATERIAL_REQUISITION', label: 'Material Requisition', icon: 'assignment', description: 'Approved requisitions of the project, within their balance', available: true },
+  { value: 'MATERIAL_MASTER', label: 'Material Master', icon: 'inventory_2', description: 'Pick from every active material', available: true },
+  { value: 'FILE_UPLOAD', label: 'Upload File', icon: 'upload_file', description: 'A material list in Excel (.xlsx / .csv) or PDF', available: true },
+  { value: 'PURCHASE_ORDER', label: 'Purchase Order', icon: 'receipt_long', description: 'Materials of earlier Purchase Orders', available: false, unavailableReason: PURCHASE_ORDER_SOURCE_HINT },
+];
 /** Mirrors pm-api FILE_UPLOAD_TYPE_MESSAGE. */
 
 /** One line read from an uploaded material list (POST /rfqs/material-list/parse). */
@@ -131,12 +148,15 @@ export interface RfqItem {
   requisitionId: string | null;
   mrNumber: string | null;
   requisitionItemId: string | null;
+  /** The Material Master material (uploaded lines are linked — or added — when the RFQ is saved). */
   materialId: string | null;
   itemCode: string;
   description: string;
   uom: string | null;
   mrQuantity: number | null;
   rfqQuantity: number;
+  /** Uploaded line: the material list file (document URL) it was read from. */
+  materialListUrl?: string | null;
 }
 
 export interface RfqDocument {
@@ -164,6 +184,18 @@ export interface RfqOtherCharge {
   description?: string | null;
   amount: number | null;
 }
+
+/** An item of the RFQ's bid checklist (the buyer edits it until the revision is issued). */
+export interface RfqChecklistTemplateItem {
+  id: string;
+  section: 'TECHNICAL' | 'COMMERCIAL';
+  key: string;
+  label: string;
+  sequence: number;
+}
+
+/** Most checklist items one RFQ may carry (mirrors pm-api RFQ_CHECKLIST_MAX_ITEMS). */
+export const RFQ_CHECKLIST_MAX_ITEMS = 100;
 
 export interface RfqChecklistItem {
   id: string;
@@ -380,6 +412,8 @@ export interface Rfq extends RfqListItem, RfqTextFields {
   /** The buyer's package documents. */
   documents: RfqDocument[];
   compliances: RfqCompliance[];
+  /** The bid checklist (items only — each vendor's answers are in its response). */
+  checklistItems?: RfqChecklistTemplateItem[];
   /** The vendors (a vendor sees only itself). */
   vendors: RfqVendorEntry[];
   /** The responses (a vendor sees only its own). */
@@ -640,11 +674,13 @@ export interface RfqSaveRequest extends Partial<RfqTextFields> {
   requisitionIds?: string[];
   items?: Array<{
     source: RfqItemSource; requisitionItemId?: string | null; materialId?: string | null; rfqQuantity: number;
-    /** Uploaded material list lines (FILE_UPLOAD) carry their own text. */
-    itemCode?: string | null; description?: string | null; uom?: string | null;
+    /** Uploaded material list lines (FILE_UPLOAD) carry their own text, and the file they came from. */
+    itemCode?: string | null; description?: string | null; uom?: string | null; materialListUrl?: string | null;
   }>;
   compliances?: Array<{ id?: string; requirement: string; sourceComplianceId?: string | null }>;
   documents?: RfqDocumentRequest[];
+  /** The complete bid checklist, in order (drafts only). */
+  checklist?: Array<{ key?: string; section: 'TECHNICAL' | 'COMMERCIAL'; label: string }>;
 }
 
 export interface RfqVendorResponseRequest {

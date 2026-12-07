@@ -38,7 +38,7 @@ import { RfqMaterialPickerComponent, RfqMaterialPickerData } from '../components
 import {
   COMMERCIAL_FIELDS, RFQ_ADDITIONAL_QUALIFICATION_HINT, RFQ_DEFAULT_CHECKLIST, RFQ_EMAIL_STATUS_LABELS, RFQ_NDA_LABELS,
   RFQ_NO_BALANCE_MESSAGE, RFQ_NUMBER_PATTERN, RFQ_STATUS_HINTS,
-  PURCHASE_ORDER_SOURCE_HINT, RFQ_ITEM_SOURCE_LABELS, RfqItemSource, RfqMaterialListRow, RfqMaterialOption,
+  PURCHASE_ORDER_SOURCE_HINT, RFQ_CHECKLIST_MAX_ITEMS, RFQ_ITEM_SOURCE_LABELS, RFQ_SOURCE_OPTIONS, RfqSourceOption, RfqItemSource, RfqMaterialListRow, RfqMaterialOption,
   RFQ_VENDOR_STATUS_LABELS, Rfq, RfqChecklistItem, RfqCompliance, RfqDeviation, RfqDocument, RfqDocumentSection,
   RfqEmailStatus, RfqNdaScope, RfqPermissions, RfqRequisitionOption, RfqSaveRequest, RfqShareResult, RfqSourceDeviation,
   RfqSourceDocument, RfqSourceItem, RfqStatus, RfqTextField, RfqTextFields, RfqVendorOption, RfqVendorResponse,
@@ -85,6 +85,8 @@ interface ScheduleRow {
   draftQty: number | null;
   balance: number | null;
   rfqQuantity: number | null;
+  /** Uploaded line: the material list file (document URL) it was read from — removing the file removes the line. */
+  listUrl?: string | null;
 }
 
 const masterKey = (materialId: string): string => `M:${materialId}`;
@@ -194,6 +196,8 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected readonly vendorIds = signal<string[]>([]);
   protected readonly schedule = signal<ScheduleRow[]>([]);
   protected readonly compliances = signal<RfqCompliance[]>([]);
+  /** The bid checklist being edited (drafts): kept items carry their key, new ones none yet. */
+  protected readonly checklistItems = signal<ChecklistDraft[]>(defaultChecklist());
   protected readonly documents = signal<RfqDocument[]>([]);
   protected readonly contact = signal<{ name: string | null; email: string | null; phone: string | null }>({ name: null, email: null, phone: null });
 
@@ -308,6 +312,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected readonly materialListCount = computed(() => this.documents().filter((d) => d.section === 'MATERIAL_LIST').length);
   protected readonly sourceLabels = RFQ_ITEM_SOURCE_LABELS;
   protected readonly purchaseOrderHint = PURCHASE_ORDER_SOURCE_HINT;
+  protected readonly sourceOptions = RFQ_SOURCE_OPTIONS;
   protected readonly materialListAccept = MATERIAL_LIST_ACCEPT;
   protected readonly readingList = signal(false);
   protected readonly downloadingTemplate = signal(false);
@@ -335,10 +340,17 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected readonly quoteFor = computed(() => new Map((this.selectedResponse()?.quotes ?? []).map((q) => [q.rfqItemId, q])));
   protected readonly answerFor = computed(() => new Map((this.selectedResponse()?.complianceAnswers ?? []).map((a) => [a.rfqComplianceId, a])));
 
+  /** The checklist as a vendor answers it: the selected vendor's answers, or the RFQ's items (not answered yet). */
   protected readonly checklistView = computed<RfqChecklistItem[]>(() => {
     const own = this.selectedResponse()?.checklist ?? [];
-    return own.length ? own : RFQ_DEFAULT_CHECKLIST.map((c, i) => ({ ...c, id: '', sequence: i + 1, provided: null, reason: null }));
+    if (own.length && !this.buyerEditable()) return own;
+    return this.checklistItems().map((c, i) => ({
+      id: c.uid, section: c.section, key: c.key ?? c.uid, label: c.label, sequence: i + 1, provided: null, reason: null,
+    }));
   });
+  protected readonly checklistDraftTechnical = computed(() => this.checklistItems().filter((c) => c.section === 'TECHNICAL'));
+  protected readonly checklistDraftCommercial = computed(() => this.checklistItems().filter((c) => c.section === 'COMMERCIAL'));
+  protected readonly checklistFull = computed(() => this.checklistItems().length >= RFQ_CHECKLIST_MAX_ITEMS);
   protected readonly checklistTechnical = computed(() => this.checklistView().filter((c) => c.section === 'TECHNICAL'));
   protected readonly checklistCommercial = computed(() => this.checklistView().filter((c) => c.section === 'COMMERCIAL'));
   protected readonly technicalDeviations = computed<RfqDeviation[]>(() =>
@@ -392,6 +404,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
       if (r.missingQty) out.push(`${label} (Material Master): enter the RFQ quantity, or remove the line.`);
     }
     this.compliances().forEach((c, i) => { if (!c.requirement.trim()) out.push(`Compliance item ${i + 1}: enter the requirement.`); });
+    if (this.buyerEditable()) out.push(...checklistIssues(this.checklistItems()));
     return out;
   });
 
@@ -481,12 +494,16 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
         lineNumber: source === 'MATERIAL_MASTER' ? null : i.lineNumber,
         itemCode: i.itemCode, description: i.description, uom: i.uom, mrQuantity: i.mrQuantity,
         stockOnHand: null, quotedElsewhere: null, ordered: null, draftQty: null, balance: null, rfqQuantity: i.rfqQuantity,
+        listUrl: i.materialListUrl ?? null,
       };
     }));
     this.materialSource.set(rfq.materialSource
       ?? (!rfq.requisitions.length && rfq.items.some((i) => i.source === 'MATERIAL_MASTER') ? 'MATERIAL_MASTER' : 'MATERIAL_REQUISITION'));
     this.suggestedRfqNumber.set(null);
     this.compliances.set(rfq.compliances.map((c) => ({ ...c })));
+    this.checklistItems.set(rfq.checklistItems?.length
+      ? rfq.checklistItems.map((c) => ({ uid: newUid(), key: c.key, section: c.section, label: c.label }))
+      : defaultChecklist());
     this.documents.set(rfq.documents.map((d) => ({ ...d })));
     this.showVendorColumns.set(rfq.status !== 'DRAFT' && rfq.responses.some((r) => r.status === 'RESPONDED'));
   }
@@ -716,6 +733,34 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     this.compliances.update((list) => list.filter((_, i) => i !== index));
   }
 
+  // ── Checklist (drafts) ───────────────────────────────────────────
+
+  /** Adds an empty item to a section and puts the cursor in it. */
+  protected addChecklistItem(section: ChecklistDraft['section']): void {
+    if (this.checklistFull()) return;
+    const uid = newUid();
+    this.checklistItems.update((list) => [...list, { uid, key: null, section, label: '' }]);
+    setTimeout(() => document.getElementById(`cl-${uid}`)?.focus());
+  }
+
+  protected setChecklistLabel(uid: string, label: string): void {
+    this.checklistItems.update((list) => list.map((c) => (c.uid === uid ? { ...c, label } : c)));
+  }
+
+  protected removeChecklistItem(uid: string): void {
+    this.checklistItems.update((list) => list.filter((c) => c.uid !== uid));
+  }
+
+  /** Puts the default checklist back (after confirming when the buyer changed it). */
+  protected async resetChecklist(): Promise<void> {
+    const ok = await this.confirm({
+      title: 'Restore the default checklist?',
+      message: 'The items you added are removed and the default items come back.',
+      confirmText: 'Restore', cancelText: 'Keep my list', icon: 'restart_alt',
+    });
+    if (ok) this.checklistItems.set(defaultChecklist());
+  }
+
   protected valueOf(event: Event): string { return (event.target as HTMLInputElement).value; }
 
   // ── Saving ───────────────────────────────────────────────────────
@@ -738,11 +783,14 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
       vendorIds: this.vendorIds(),
       requisitionIds: this.requisitionIds(),
       items: this.includedLines().filter((r) => r.source === this.materialSource()).map((r) => (r.source === 'FILE_UPLOAD'
-        ? { source: r.source, itemCode: r.itemCode || null, description: r.description, uom: r.uom, rfqQuantity: r.rfqQuantity! }
+        ? { source: r.source, itemCode: r.itemCode || null, description: r.description, uom: r.uom, rfqQuantity: r.rfqQuantity!, materialListUrl: r.listUrl ?? null }
         : r.source === 'MATERIAL_MASTER'
         ? { source: r.source, materialId: r.materialId, rfqQuantity: r.rfqQuantity! }
         : { source: r.source, requisitionItemId: r.requisitionItemId, rfqQuantity: r.rfqQuantity! })),
       compliances: this.complianceRequest(),
+      checklist: [...this.checklistDraftTechnical(), ...this.checklistDraftCommercial()].map((c) => ({
+        ...(c.key ? { key: c.key } : {}), section: c.section, label: c.label.trim(),
+      })),
       documents: this.documents().filter((d) => BUYER_SECTIONS.includes(d.section)).map((d) => ({
         section: d.section, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
         mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, sourceRequisitionId: d.sourceRequisitionId,
@@ -1007,6 +1055,12 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
    * dropped silently: the buyer confirms first (requisitions, their lines,
    * compliance items and documents — or the Material Master lines — go).
    */
+  /** A material source card was clicked (an unavailable one explains why). */
+  protected chooseSource(option: RfqSourceOption): void {
+    if (!option.available) { this.toast(option.unavailableReason ?? 'Not available yet', true); return; }
+    void this.onMaterialSourceChange(option.value);
+  }
+
   protected async onMaterialSourceChange(next: RfqItemSource, group?: MatRadioGroup): Promise<void> {
     const previous = this.materialSource();
     if (next === previous) return;
@@ -1083,6 +1137,17 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
       this.toast(`${file.name} is larger than 5 MB`, true);
       return;
     }
+    // The same file again: replace it (and its lines) instead of adding its lines a second time.
+    const same = this.documents().find((d) => d.section === 'MATERIAL_LIST' && d.fileName?.toLowerCase() === file.name.toLowerCase());
+    if (same) {
+      const ok = await this.confirm({
+        title: `Replace ${file.name}?`,
+        message: `${file.name} is already attached. Replace it — its lines on the Price Schedule are replaced by the ones in this file?`,
+        confirmText: 'Replace', cancelText: 'Keep the attached one', icon: 'find_replace',
+      });
+      if (!ok) return;
+      this.dropMaterialLists([same.documentUrl]);
+    }
     try {
       let rows: RfqMaterialListRow[] = [];
       let skipped: string[] = [];
@@ -1101,16 +1166,27 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
         mimeType: file.type || null, fileSizeBytes: file.size, sourceRequisitionId: null, sourceDocumentId: null,
         sourceMrNumber: null, vendorDocumentId: null,
       }]);
-      const lines = pdf
+      const candidates = pdf
         // A PDF cannot be read line by line: one lump-sum line, unless lines are already there.
         ? (this.uploadLineCount() ? [] : [{ itemCode: null, description: `Quotation as per the attached material list (${file.name})`, uom: PDF_LUMP_SUM_UOM, quantity: 1 }])
         : rows;
+      // A material already on the Price Schedule (from another list, or twice in this one) is not added again.
+      const have = new Set(this.schedule().filter((r) => r.source === 'FILE_UPLOAD').flatMap((r) => uploadedLineKeys(r.itemCode, r.description)));
+      const lines = candidates.filter((r) => {
+        const keys = uploadedLineKeys(r.itemCode, r.description);
+        if (keys.some((k) => have.has(k))) return false;
+        keys.forEach((k) => have.add(k));
+        return true;
+      });
+      const duplicates = candidates.length - lines.length;
       this.schedule.update((list) => [...list, ...lines.map((r): ScheduleRow => ({
         key: uploadKey(), id: null, source: 'FILE_UPLOAD', requisitionItemId: null, materialId: null, requisitionId: null,
         mrNumber: null, lineNumber: null, itemCode: r.itemCode ?? '', description: r.description, uom: r.uom, mrQuantity: null,
         stockOnHand: null, quotedElsewhere: null, ordered: null, draftQty: null, balance: null, rfqQuantity: r.quantity,
+        listUrl: url,
       }))]);
-      const added = lines.length ? ` — ${lines.length} line${lines.length === 1 ? '' : 's'} added to the Price Schedule` : '';
+      const added = (lines.length ? ` — ${lines.length} line${lines.length === 1 ? '' : 's'} added to the Price Schedule` : '')
+        + (duplicates ? ` (${duplicates} already listed, not added again)` : '');
       if (skipped.length) {
         this.toast(`${file.name}${added}. ${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped: ${skipped.slice(0, 3).join('; ')}${skipped.length > 3 ? '…' : ''}`, true);
       } else {
@@ -1119,6 +1195,32 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     } catch (err) {
       this.toast(this.messageOf(err, `Unable to read ${file.name}.`), true);
     }
+  }
+
+  /** The Material List documents changed (one removed): its lines leave the Price Schedule with it. */
+  protected onListDocumentsChange(next: RfqDocument[]): void {
+    const keep = new Set(next.filter((d) => d.section === 'MATERIAL_LIST').map((d) => d.documentUrl));
+    const removed = this.documents().filter((d) => d.section === 'MATERIAL_LIST' && !keep.has(d.documentUrl));
+    this.documents.set(next);
+    if (removed.length) {
+      const count = this.dropMaterialLists(removed.map((d) => d.documentUrl), false);
+      if (count) this.toast(`${removed.map((d) => d.fileName || d.documentName).join(', ')} removed — ${count} line${count === 1 ? '' : 's'} removed from the Price Schedule.`);
+    }
+  }
+
+  /**
+   * Removes material list files and the Price Schedule lines read from them.
+   * With no list left, every uploaded line goes (lines saved before they
+   * remembered their file included). Returns the number of lines removed.
+   */
+  private dropMaterialLists(urls: string[], removeDocuments = true): number {
+    const gone = new Set(urls);
+    if (removeDocuments) this.documents.update((docs) => docs.filter((d) => !(d.section === 'MATERIAL_LIST' && gone.has(d.documentUrl))));
+    const listsLeft = this.documents().some((d) => d.section === 'MATERIAL_LIST');
+    const before = this.schedule().length;
+    this.schedule.update((rows) => rows.filter((r) => r.source !== 'FILE_UPLOAD'
+      || (r.listUrl ? !gone.has(r.listUrl) : listsLeft)));
+    return before - this.schedule().length;
   }
 
   protected setUploadText(key: string, field: 'itemCode' | 'description' | 'uom', value: string): void {
@@ -1252,4 +1354,48 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     if (e?.status === 0) return 'Cannot reach the server. Check your connection and try again.';
     return fallback;
   }
+}
+
+/** A checklist item while the buyer edits it (uid: the row's identity in the editor). */
+interface ChecklistDraft {
+  uid: string;
+  key: string | null;
+  section: 'TECHNICAL' | 'COMMERCIAL';
+  label: string;
+}
+
+let uidSeq = 0;
+const newUid = (): string => `c${++uidSeq}`;
+
+function defaultChecklist(): ChecklistDraft[] {
+  return RFQ_DEFAULT_CHECKLIST.map((c) => ({ uid: newUid(), key: c.key, section: c.section, label: c.label }));
+}
+
+/** What keeps the checklist from being saved (mirrors the server's checks). */
+export function checklistIssues(items: ReadonlyArray<Pick<ChecklistDraft, 'section' | 'label'>>): string[] {
+  const out: string[] = [];
+  if (!items.length) out.push('Checklist: keep at least one item.');
+  const seen = new Set<string>();
+  for (const section of ['TECHNICAL', 'COMMERCIAL'] as const) {
+    const title = section === 'TECHNICAL' ? 'Technical' : 'Commercial';
+    items.filter((c) => c.section === section).forEach((c, i) => {
+      const label = c.label.trim();
+      if (!label) { out.push(`Checklist (${title}) item ${i + 1}: enter the item, or delete it.`); return; }
+      const id = `${section}|${label.toLowerCase()}`;
+      if (seen.has(id)) out.push(`Checklist (${title}): "${label}" is listed twice.`);
+      seen.add(id);
+    });
+  }
+  return out;
+}
+
+/**
+ * What identifies an uploaded material: its name, and its code when there is one
+ * (case and spacing ignored). Two lines are the same material when any key matches —
+ * a saved line carries its Material Master code, a re-uploaded sheet maybe none.
+ */
+export function uploadedLineKeys(itemCode: string | null | undefined, description: string): string[] {
+  const code = (itemCode ?? '').trim().toLowerCase();
+  const name = description.trim().replace(/\s+/g, ' ').toLowerCase();
+  return [...(code ? [`code:${code}`] : []), `name:${name}`];
 }
