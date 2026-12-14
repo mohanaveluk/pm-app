@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -28,7 +29,7 @@ type StatusFilter = ProjectContextStatus | 'ALL';
 @Component({
   selector: 'app-project-selection',
   imports: [
-    DatePipe, FormsModule, RouterLink, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
+    FormsModule, RouterLink, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
     MatSelectModule, MatProgressBarModule, MatProgressSpinnerModule, MatTooltipModule,
   ],
   templateUrl: './project-selection.component.html',
@@ -36,6 +37,7 @@ type StatusFilter = ProjectContextStatus | 'ALL';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectSelectionComponent implements OnInit {
+  private readonly datePipe = new DatePipe('en-US');
   private readonly auth = inject(AuthService);
   private readonly context = inject(ProjectContextService);
   private readonly router = inject(Router);
@@ -124,6 +126,19 @@ export class ProjectSelectionComponent implements OnInit {
 
   protected logout(): void {
     this.auth.logout();
+  }
+
+  /** The details the compact card leaves out, shown on hover. */
+  protected details(p: ProjectCard): string {
+    const day = (v: string | null | undefined) => (v ? this.datePipe.transform(v, 'dd MMM yyyy') : '—');
+    return [
+      `Client: ${p.clientName || '—'}`,
+      `Location: ${p.location || '—'}`,
+      `Project Manager: ${p.projectManagerName || '—'}`,
+      `Start: ${day(p.startDate)} · Planned completion: ${day(p.plannedCompletionDate)}`,
+      ...(p.actualCompletionDate ? [`Completed on: ${day(p.actualCompletionDate)}`] : []),
+      `Your access: ${ASSIGNMENT_LABELS[p.assignment]}`,
+    ].join('\n');
   }
 
   protected isCurrent(p: ProjectCard): boolean {

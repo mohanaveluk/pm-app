@@ -157,10 +157,35 @@
         </section>
       </mat-tab>
 
-      <!-- 6. Commercial -->
-      <mat-tab label="Commercial Terms">
+      <!-- 6. Commercial Terms (vendor — RFQ-COM-001) -->
+      <mat-tab>
+        <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Commercial Terms</ng-template>
         <section class="rw-section">
-          <ng-container [ngTemplateOutlet]="readText" [ngTemplateOutletContext]="{ fields: commercialFields }" />
+          @if (hasLegacyCommercial()) {
+            <div class="vr-required">
+              <h4 class="rw-subtitle"><mat-icon>gavel</mat-icon> Commercial terms stated in the RFQ</h4>
+              <ng-container [ngTemplateOutlet]="readText" [ngTemplateOutletContext]="{ fields: legacyCommercialFields }" />
+            </div>
+          }
+          <p class="rw-muted rw-small">
+            {{ edit ? 'Enter your commercial terms and any remarks. They are part of your response.' : 'Your commercial terms.' }}
+          </p>
+          <div class="vr-fields">
+            @for (f of commercialFields; track f.key) {
+              @if (edit) {
+                <mat-form-field appearance="outline" class="rw-full">
+                  <mat-label>{{ f.label }}</mat-label>
+                  <textarea matInput [rows]="f.rows ?? 2" maxlength="10000" [placeholder]="f.placeholder"
+                    [value]="term(f.key)" (input)="setTerm(f.key, $any($event.target).value)"></textarea>
+                </mat-form-field>
+              } @else {
+                <div class="vr-field">
+                  <div class="vr-label">{{ f.label }}</div>
+                  <div class="vr-value">{{ term(f.key) || '—' }}</div>
+                </div>
+              }
+            }
+          </div>
         </section>
       </mat-tab>
 
@@ -419,11 +444,22 @@
         </section>
       </mat-tab>
 
-      <!-- 8. Vendor Qualification (vendor) -->
+      <!-- 8. Vendor Documents (vendor — RFQ-DOC-001) -->
       <mat-tab>
-        <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Vendor Qualification</ng-template>
+        <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Vendor Documents</ng-template>
         <section class="rw-section">
-          <h4 class="rw-subtitle"><mat-icon>verified_user</mat-icon> Your Vendor Master documents</h4>
+          <h4 class="rw-subtitle"><mat-icon>upload_file</mat-icon> Vendor Documents</h4>
+          <p class="rw-muted rw-small">Upload your supporting documents — technical specifications, drawings, data sheets, qualification documents — and give each one a title.</p>
+          @if (r.additionalQualificationRequirements) {
+            <div class="vr-required">
+              <h4 class="rw-subtitle"><mat-icon>assignment</mat-icon> Documents required by the buyer</h4>
+              <p class="rg-pre">{{ r.additionalQualificationRequirements }}</p>
+            </div>
+          }
+          <app-rfq-vendor-documents [(documents)]="qualification" [editable]="edit" [attempted]="attempted()" [rowFilter]="additionalOnly"
+            [emptyText]="edit ? 'No documents yet — use Add Document.' : 'No documents uploaded.'" />
+
+          <h4 class="rw-subtitle vr-master-title"><mat-icon>verified_user</mat-icon> Your Vendor Master documents</h4>
           <p class="rw-muted rw-small">All your active Vendor Master documents are included in your response automatically. Upload an updated version for this RFQ if one has changed.</p>
           @if (!masterRows().length) {
             <div class="rw-empty"><mat-icon>folder_off</mat-icon> You have no active documents in the Vendor Master.</div>
@@ -471,16 +507,6 @@
             </div>
           }
 
-          @if (r.additionalQualificationRequirements) {
-            <div class="vr-required">
-              <h4 class="rw-subtitle"><mat-icon>assignment</mat-icon> Additional Qualification Documents required by the buyer</h4>
-              <p class="rg-pre">{{ r.additionalQualificationRequirements }}</p>
-              @if (edit) { <p class="rw-muted rw-small">Upload these documents below.</p> }
-            </div>
-          }
-          <app-rfq-documents [(documents)]="qualification" section="VENDOR_QUALIFICATION" title="Additional Qualification Documents"
-            [editable]="edit" [rowFilter]="additionalOnly"
-            emptyText="Upload any further qualification documents for this RFQ (optional)." />
         </section>
       </mat-tab>
 
@@ -611,7 +637,7 @@
               <div><dt>Quotation total (bid lines + charges)</dt><dd>{{ totals().grand | number: '1.2-4' }} {{ quotedCurrency() }}</dd></div>
               <div><dt>Total (USD)</dt><dd>{{ totals().usd | number: '1.2-4' }}</dd></div>
             }
-            <div><dt>Qualification documents</dt><dd>{{ p.documents }} included</dd></div>
+            <div><dt>Vendor documents</dt><dd>{{ p.documents }} included</dd></div>
             <div><dt>Checklist</dt><dd>{{ p.checklist }} of {{ p.checklistTotal }} answered</dd></div>
             <div><dt>Compliance</dt><dd>{{ p.compliance }} of {{ p.complianceTotal }} answered</dd></div>
             <div><dt>Deviations</dt><dd>{{ p.technical }} technical · {{ p.commercial }} commercial</dd></div>

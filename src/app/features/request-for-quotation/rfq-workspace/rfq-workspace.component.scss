@@ -518,3 +518,9 @@ th.rw-vcol { background: #fff6e5 !important; }
 .rw-upload { margin-top: 8px; padding: 12px; border: 1px dashed var(--mat-sys-outline-variant, #c9d3df); border-radius: 10px; }
 .rw-upload__bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rw-uom { max-width: 90px; }
+
+/* Vendor's Commercial Terms (read-only for the buyer). */
+.rw-terms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin-top: 12px; }
+.rw-term__label { font-size: 0.78rem; font-weight: 600; color: var(--mat-sys-on-surface-variant); }
+.rw-term__value { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 860px) { .rw-terms { grid-template-columns: 1fr; } }

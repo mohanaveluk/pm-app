@@ -32,3 +32,12 @@
 
 .rl-link { cursor: pointer; text-decoration: none; &:hover { text-decoration: underline; } }
 .rl-rev--plain { margin-left: 0; }
+
+/* Compact rows (RFQ-001). */
+:host ::ng-deep .rl-row td.mat-mdc-cell { padding-top: 6px; padding-bottom: 6px; line-height: 1.3; }
+:host ::ng-deep .rl-row { height: auto; }
+.rl-main { min-width: 220px; max-width: 420px; }
+.rl-line { display: flex; align-items: center; gap: 6px; }
+.rl-line .rl-rev { margin-left: 0; }
+.rl-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 380px; }
+.rl-nowrap { white-space: nowrap; }

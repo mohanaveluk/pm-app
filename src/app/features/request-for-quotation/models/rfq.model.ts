@@ -294,7 +294,10 @@ export interface RfqVendorResponse extends RfqVendorEntry {
   checklist: RfqChecklistItem[];
   complianceAnswers: RfqComplianceAnswer[];
   deviations: RfqDeviation[];
+  /** Vendor Documents (section VENDOR_QUALIFICATION), each with its own title. */
   qualificationDocuments: RfqDocument[];
+  /** Commercial Terms the vendor entered; null while a sealed bid is unopened. */
+  commercialTerms?: RfqVendorCommercialTerms | null;
 }
 
 export interface RfqPermissions {
@@ -341,6 +344,8 @@ export interface RfqListItem {
   requisitions: RfqRequisitionRef[];
   itemCount: number;
   vendorCount: number;
+  /** Names of the invited vendors (buyer list only). */
+  vendorNames?: string[];
   respondedCount: number;
   /** Vendor list: the signed-in vendor's own status and row. */
   myStatus: RfqVendorStatus | null;
@@ -697,6 +702,7 @@ export interface RfqVendorResponseRequest {
     category: RfqDeviationCategory; clauseNo: string; rfqRequirement: string; vendorDeviation: boolean; justification: string | null;
   }>;
   qualificationDocuments?: RfqDocumentRequest[];
+  commercialTerms?: RfqVendorCommercialTerms;
   submit?: boolean;
 }
 
@@ -754,6 +760,18 @@ export const COMMERCIAL_FIELDS: RfqTextFieldDef[] = [
   { key: 'commercialDocumentation', label: 'Documentation', placeholder: 'e.g. Invoice, packing list, certificate of origin', rows: 2 },
 ];
 
+/**
+ * Commercial Terms (RFQ-COM-001): entered by each vendor in its response — the
+ * buyer never enters them. The former buyer fields plus the vendor's remarks.
+ */
+export type RfqVendorCommercialKey = RfqTextField | 'remarks';
+export type RfqVendorCommercialTerms = Partial<Record<RfqVendorCommercialKey, string | null>>;
+export interface RfqVendorCommercialFieldDef { key: RfqVendorCommercialKey; label: string; placeholder: string; rows?: number }
+export const VENDOR_COMMERCIAL_FIELDS: RfqVendorCommercialFieldDef[] = [
+  ...COMMERCIAL_FIELDS,
+  { key: 'remarks', label: 'Remarks', placeholder: 'Commercial remarks or clarifications on your offer', rows: 4 },
+];
+
 /** The checklist every RFQ starts with (mirrors RFQ_DEFAULT_CHECKLIST on the server). */
 export const RFQ_DEFAULT_CHECKLIST: ReadonlyArray<Pick<RfqChecklistItem, 'section' | 'key' | 'label'>> = [
   { section: 'TECHNICAL', key: 'DATASHEETS', label: 'Datasheets' },
@@ -795,7 +813,7 @@ export const DOCUMENT_SECTION_LABELS: Record<RfqDocumentSection, string> = {
   TECHNICAL_SPECIFICATION: 'Technical Specification Documents',
   DRAWING_DATASHEET: 'Drawings & Datasheets',
   MATERIAL_LIST: 'Material List',
-  VENDOR_QUALIFICATION: 'Vendor Qualification Documents',
+  VENDOR_QUALIFICATION: 'Vendor Documents',
   ACKNOWLEDGEMENT: 'Acknowledgement Documents',
 };
 

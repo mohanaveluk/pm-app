@@ -119,46 +119,37 @@
         } @else {
           <section class="ps-grid">
             @for (p of visible(); track p.id) {
-              <article class="ps-card" [class.ps-card--current]="isCurrent(p)" [class.ps-card--closed]="!p.canEnter">
-                <div class="ps-card__top">
-                  <span class="ps-chip ps-chip--{{ p.status }}"><mat-icon>{{ STATUS_META[p.status].icon }}</mat-icon>{{ STATUS_META[p.status].label }}</span>
-                  @if (isCurrent(p)) { <span class="ps-tag ps-tag--current">Current</span> }
-                  @else if (lastProjectId() === p.id) { <span class="ps-tag">Last used</span> }
+              <!-- Compact card (PRJ-001): name, code, status and the two facts that tell projects apart; the rest in the tooltip. -->
+              <article class="ps-card" [class.ps-card--current]="isCurrent(p)" [class.ps-card--closed]="!p.canEnter"
+                [class.ps-card--enterable]="p.canEnter" (click)="p.canEnter && !entering() && enter(p)"
+                [matTooltip]="details(p)" matTooltipClass="ps-tooltip" matTooltipShowDelay="500">
+                <div class="ps-card__main">
+                  <div class="ps-card__title">
+                    <h2 class="ps-card__name">{{ p.projectName }}</h2>
+                    @if (isCurrent(p)) { <span class="ps-tag ps-tag--current">Current</span> }
+                    @else if (lastProjectId() === p.id) { <span class="ps-tag">Last used</span> }
+                  </div>
+                  <div class="ps-card__meta">
+                    <span class="ps-card__code">{{ p.code }}</span>
+                    <span class="ps-chip ps-chip--{{ p.status }}"><mat-icon>{{ STATUS_META[p.status].icon }}</mat-icon>{{ STATUS_META[p.status].label }}</span>
+                    @if (p.clientName) { <span class="ps-card__fact">{{ p.clientName }}</span> }
+                    @if (p.progressPercent !== null) { <span class="ps-card__fact">{{ p.progressPercent }}%</span> }
+                  </div>
                 </div>
-                <h2 class="ps-card__name">{{ p.projectName }}</h2>
-                <div class="ps-card__code">{{ p.code }}</div>
-
-                <dl class="ps-facts">
-                  <dt>Client</dt><dd>{{ p.clientName || '—' }}</dd>
-                  <dt>Location</dt><dd>{{ p.location || '—' }}</dd>
-                  <dt>Project Manager</dt><dd>{{ p.projectManagerName || '—' }}</dd>
-                  <dt>Start</dt><dd>{{ p.startDate ? (p.startDate | date: 'dd MMM yyyy') : '—' }}</dd>
-                  <dt>Planned completion</dt><dd>{{ p.plannedCompletionDate ? (p.plannedCompletionDate | date: 'dd MMM yyyy') : '—' }}</dd>
-                  @if (p.actualCompletionDate) {
-                    <dt>Completed on</dt><dd>{{ p.actualCompletionDate | date: 'dd MMM yyyy' }}</dd>
-                  }
-                  <dt>Your access</dt><dd>{{ ASSIGNMENT_LABELS[p.assignment] }}</dd>
-                </dl>
-
-                <div class="ps-progress">
-                  @if (p.progressPercent !== null) {
-                    <div class="ps-progress__row"><span>Completion</span><strong>{{ p.progressPercent }}%</strong></div>
-                    <mat-progress-bar mode="determinate" [value]="p.progressPercent"></mat-progress-bar>
-                  } @else {
-                    <span class="ps-muted"><mat-icon>insights</mat-icon> Progress not available</span>
-                  }
-                </div>
-
                 <div class="ps-card__actions">
                   @if (p.canEnter) {
-                    <button mat-flat-button color="primary" type="button" (click)="enter(p)" [disabled]="!!entering()">
+                    <button mat-flat-button color="primary" type="button" (click)="$event.stopPropagation(); enter(p)" [disabled]="!!entering()"
+                      [attr.aria-label]="(isCurrent(p) ? 'Continue in ' : 'Enter ') + p.projectName">
                       @if (entering() === p.id) { <mat-spinner diameter="18"></mat-spinner> } @else { <mat-icon>login</mat-icon> }
-                      {{ isCurrent(p) ? 'Continue in project' : 'Enter project' }}
+                      {{ isCurrent(p) ? 'Continue' : 'Enter' }}
                     </button>
                   } @else {
-                    <span class="ps-muted"><mat-icon>block</mat-icon> Cancelled — cannot be opened</span>
+                    <span class="ps-muted"><mat-icon>block</mat-icon> Cancelled</span>
                   }
                 </div>
+                @if (p.progressPercent !== null) {
+                  <mat-progress-bar class="ps-card__bar" mode="determinate" [value]="p.progressPercent"></mat-progress-bar>
+                }
               </article>
             }
           </section>
