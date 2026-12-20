@@ -238,7 +238,7 @@
               <input matInput [readonly]="!rfqNumberEditable()" maxlength="50" [required]="buyer" [value]="h.rfqNumber"
                 (input)="patch({ rfqNumber: valueOf($event) })" [attr.aria-invalid]="!!le.rfqNumber" />
               <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: rfqNumberEditable()
-                ? 'Mandatory. The project\'s next number is filled in (first 3 letters of the project name + a 7-digit sequence per project, e.g. ANT0000001) — keep it or type your own. It stays the same on every revision.'
+                ? 'Mandatory. The project\'s next number is filled in (RFQ + the last 2 digits of the project code + a 7-digit sequence, e.g. RFQ02-0000001) — keep it or type your own. It stays the same on every revision.'
                 : 'The RFQ number stays the same on every revision.' }" />
               @if (le.rfqNumber) { <mat-hint class="rw-err">{{ le.rfqNumber }}</mat-hint> }
             </mat-form-field>
@@ -424,9 +424,30 @@
       </mat-tab>
 
       <!-- Commercial Terms -->
+      <!-- Entered by each vendor in its response (RFQ-COM-001); the buyer only reads them. -->
       <mat-tab label="Commercial Terms">
         <section class="rw-section">
-          <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: commercialFields, editable: buyer }" />
+          @if (hasLegacyCommercial()) {
+            <h4 class="rw-subtitle"><mat-icon>gavel</mat-icon> Commercial terms stated in this RFQ (before vendors entered them)</h4>
+            <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: commercialFields, editable: false }" />
+          }
+          @if (buyer && !rfq()?.vendors?.length) {
+            <div class="rw-empty"><mat-icon>info</mat-icon> Commercial Terms are entered by each vendor in its response — they appear here once the RFQ is issued.</div>
+          }
+          <ng-container [ngTemplateOutlet]="responsePicker" />
+          @if (selectedResponse(); as s) {
+            @if (s.commercialTerms; as t) {
+              <div class="rw-terms">
+                @for (f of vendorCommercialFields; track f.key) {
+                  <div class="rw-term"><div class="rw-term__label">{{ f.label }}</div><div class="rw-term__value">{{ t[f.key] || '—' }}</div></div>
+                }
+              </div>
+            } @else if (rfq()?.sealedVendorIds?.includes(s.id)) {
+              <div class="rw-empty"><mat-icon>lock</mat-icon> {{ s.vendorName }}'s commercial terms are sealed with its prices until the bid opening.</div>
+            } @else {
+              <div class="rw-empty"><mat-icon>edit_note</mat-icon> {{ s.vendorName }} has not entered any commercial terms yet.</div>
+            }
+          }
         </section>
       </mat-tab>
 
@@ -692,8 +713,8 @@
         </section>
       </mat-tab>
 
-      <!-- Vendor Qualification (documents the vendor submitted) -->
-      <mat-tab label="Vendor Qualification">
+      <!-- Vendor Documents (submitted by each vendor, separate from the buyer's RFQ documents) -->
+      <mat-tab label="Vendor Documents">
         <section class="rw-section">
           @if (buyer || text('additionalQualificationRequirements')) {
             <mat-form-field appearance="outline" class="rw-full">
@@ -706,11 +727,8 @@
           }
           <ng-container [ngTemplateOutlet]="responsePicker" />
           @if (selectedResponse(); as s) {
-            @if (s.qualificationDocuments.length) {
-              <app-rfq-documents [documents]="s.qualificationDocuments" section="VENDOR_QUALIFICATION" [title]="'Qualification Documents — ' + s.vendorName" />
-            } @else {
-              <div class="rw-empty"><mat-icon>folder_off</mat-icon> {{ s.vendorName }} has not submitted any qualification documents yet.</div>
-            }
+            <h4 class="rw-subtitle"><mat-icon>upload_file</mat-icon> Vendor Documents — {{ s.vendorName }}</h4>
+            <app-rfq-vendor-documents [documents]="s.qualificationDocuments" [emptyText]="s.vendorName + ' has not submitted any documents yet.'" />
           }
         </section>
       </mat-tab>

@@ -202,15 +202,16 @@ describe('ProjectSelectionComponent', () => {
   }
   const settle = async (f: any) => { await Promise.resolve(); await Promise.resolve(); f.detectChanges(); };
 
-  it('shows the cards with their details and "Progress not available"', async () => {
+  it('shows compact cards (name, code, status, client) with the other details on hover', async () => {
     const { fixture, el } = mount();
     await settle(fixture);
     const text = el().textContent!;
     expect(text).toContain('Anthur Pharma');
     expect(text).toContain('Anthur Ltd');
     expect(text).toContain('In Progress');
-    expect(text).toContain('Progress not available');
-    expect(text).toContain('Project Team');
+    expect(text).not.toContain('Location');
+    const cmp = fixture.componentInstance as any;
+    expect(cmp.details(cmp.visible()[0])).toContain('Your access: Project Team');
   });
 
   it('searches by name, code or client and filters by status', async () => {
@@ -248,7 +249,7 @@ describe('ProjectSelectionComponent', () => {
     await settle(fixture);
     await cmp.enter(cmp.visible()[0]);
     expect(context.select).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('cannot be opened');
+    expect(fixture.nativeElement.textContent).toContain('Cancelled');
   });
 
   it('no projects: the user sees who they are and how to get access; an admin is sent to create one', async () => {

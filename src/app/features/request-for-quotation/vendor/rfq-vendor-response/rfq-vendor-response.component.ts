@@ -17,10 +17,10 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { RfqService } from '../../services/rfq.service';
-import { RfqDocumentsComponent } from '../../components/rfq-documents/rfq-documents.component';
+import { RfqVendorDocumentsComponent, vendorDocumentIssues } from '../../components/rfq-vendor-documents/rfq-vendor-documents.component';
 import { RfqDeviationTableComponent, deviationIssues } from '../../components/rfq-deviation-table/rfq-deviation-table.component';
 import {
-  COMMERCIAL_FIELDS, OTHER_CHARGE_SUGGESTIONS, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
+  COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RfqVendorCommercialKey, RfqVendorCommercialTerms, OTHER_CHARGE_SUGGESTIONS, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
   RfqChecklistItem, RfqDeviation, RfqDocument, RfqOtherCharge, RfqStatus, RfqTextFieldDef, RfqVendorDocument,
   RfqVendorResponse, RfqVendorResponseRequest, RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel,
 } from '../../models/rfq.model';
@@ -85,7 +85,7 @@ const humanize = (v: string) => v.toLowerCase().replace(/_/g, ' ').replace(/\b\w
   imports: [
     DatePipe, DecimalPipe, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule,
     MatIconModule, MatInputModule, MatProgressSpinnerModule, MatRadioModule, MatTabsModule, MatTooltipModule,
-    RfqDocumentsComponent, RfqDeviationTableComponent,
+    RfqVendorDocumentsComponent, RfqDeviationTableComponent,
   ],
   templateUrl: './rfq-vendor-response.component.html',
   styleUrls: [
@@ -103,7 +103,9 @@ export class RfqVendorResponseComponent implements OnInit {
 
   protected readonly scopeFields = SCOPE_FIELDS;
   protected readonly technicalFields = TECHNICAL_FIELDS;
-  protected readonly commercialFields = COMMERCIAL_FIELDS;
+  protected readonly commercialFields = VENDOR_COMMERCIAL_FIELDS;
+  /** Commercial Terms of RFQs written before vendors entered them (the buyer's, read-only). */
+  protected readonly legacyCommercialFields = COMMERCIAL_FIELDS;
   protected readonly chargeSuggestions = OTHER_CHARGE_SUGGESTIONS;
   protected readonly humanize = humanize;
   protected readonly tabCount = 12;
@@ -128,6 +130,9 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly technicalDeviations = signal<RfqDeviation[]>([]);
   protected readonly commercialDeviations = signal<RfqDeviation[]>([]);
   protected readonly qualification = signal<RfqDocument[]>([]);
+  /** The vendor's Commercial Terms (RFQ-COM-001). */
+  protected readonly commercialTerms = signal<RfqVendorCommercialTerms>({});
+  protected readonly hasLegacyCommercial = computed(() => COMMERCIAL_FIELDS.some((f) => !!this.rfq()?.[f.key]));
   protected readonly quotedCurrency = signal('');
   protected readonly vendorDocuments = signal<RfqVendorDocument[]>([]);
 
@@ -253,12 +258,15 @@ export class RfqVendorResponseComponent implements OnInit {
     this.technicalDeviations.set((own?.deviations ?? []).filter((d) => d.category !== 'COMMERCIAL').map((d) => ({ ...d })));
     this.commercialDeviations.set((own?.deviations ?? []).filter((d) => d.category === 'COMMERCIAL').map((d) => ({ ...d })));
     this.qualification.set((own?.qualificationDocuments ?? []).map((d) => ({ ...d })));
+    this.commercialTerms.set({ ...(own?.commercialTerms ?? {}) });
     this.quotedCurrency.set(own?.quotedCurrency ?? '');
   }
 
   // ── Read-only package helpers ────────────────────────────────────
 
   protected text(key: RfqTextFieldDef['key']): string { return this.rfq()?.[key] ?? ''; }
+  protected term(key: RfqVendorCommercialKey): string { return this.commercialTerms()[key] ?? ''; }
+  protected setTerm(key: RfqVendorCommercialKey, value: string): void { this.commercialTerms.update((t) => ({ ...t, [key]: value })); }
   protected docsOf(...sections: RfqDocument['section'][]): RfqDocument[] {
     return (this.rfq()?.documents ?? []).filter((d) => sections.includes(d.section));
   }
@@ -373,6 +381,7 @@ export class RfqVendorResponseComponent implements OnInit {
     });
     return [
       ...out,
+      ...vendorDocumentIssues(this.qualification().filter(this.additionalOnly)),
       ...deviationIssues(this.technicalDeviations()).map((m) => m.replace('Deviation item', 'Technical deviation')),
       ...deviationIssues(this.commercialDeviations(), 'Terms and Conditions').map((m) => m.replace('Deviation item', 'Commercial deviation')),
     ];
@@ -433,6 +442,7 @@ export class RfqVendorResponseComponent implements OnInit {
           section: d.section, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
           mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, vendorDocumentId: d.vendorDocumentId,
         })),
+      commercialTerms: Object.fromEntries(VENDOR_COMMERCIAL_FIELDS.map((f) => [f.key, this.term(f.key).trim() || null])),
       submit,
     };
     this.saving.set(true);

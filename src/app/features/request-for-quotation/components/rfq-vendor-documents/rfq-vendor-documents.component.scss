@@ -1,0 +1,15 @@
+.vd-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vd-item {
+  display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px;
+  border: 1px solid var(--mat-sys-outline-variant); border-radius: 10px; background: var(--card);
+}
+.vd-no { flex: none; width: 92px; padding-top: 8px; font-size: 0.8rem; font-weight: 600; color: var(--mat-sys-on-surface-variant); }
+.vd-body { flex: 1; min-width: 0; }
+.vd-title { width: 100%; max-width: 520px; }
+.vd-name { display: block; padding-top: 6px; }
+.vd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.82rem; color: var(--mat-sys-on-surface-variant); }
+.vd-file { display: inline-flex; align-items: center; gap: 3px; mat-icon { font-size: 16px; width: 16px; height: 16px; } }
+.vd-err { color: var(--error); }
+.vd-empty { display: flex; align-items: center; gap: 8px; padding: 14px; font-style: italic; color: var(--mat-sys-on-surface-variant); }
+.vd-add { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 640px) { .vd-item { flex-wrap: wrap; } .vd-no { width: 100%; padding-top: 0; } }

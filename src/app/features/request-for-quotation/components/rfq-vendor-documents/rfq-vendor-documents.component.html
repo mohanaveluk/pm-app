@@ -1,0 +1,44 @@
+<section class="vd">
+  @if (rows().length) {
+    <ol class="vd-list">
+      @for (r of rows(); track r.doc.documentUrl; let i = $index) {
+        <li class="vd-item">
+          <span class="vd-no">Document {{ i + 1 }}</span>
+          <div class="vd-body">
+            @if (editable()) {
+              <mat-form-field appearance="outline" class="vd-title" subscriptSizing="dynamic">
+                <mat-label>Document Title</mat-label>
+                <input matInput required maxlength="200" [value]="r.doc.documentName" placeholder="e.g. Company Registration Certificate"
+                  (input)="setTitle(r.index, $any($event.target).value)" [attr.aria-invalid]="missing(r.doc)" />
+                @if (missing(r.doc)) { <mat-hint class="vd-err">Enter a title for this document</mat-hint> }
+              </mat-form-field>
+            } @else {
+              <strong class="vd-name">{{ r.doc.documentName }}</strong>
+            }
+            <div class="vd-meta">
+              <a [href]="r.doc.documentUrl" target="_blank" rel="noopener" download class="vd-file">
+                <mat-icon>description</mat-icon>{{ r.doc.fileName || 'Download' }}
+              </a>
+              @if (size(r.doc.fileSizeBytes)) { <span>· {{ size(r.doc.fileSizeBytes) }}</span> }
+              <span>· {{ r.doc.uploadedAt ? ('Uploaded ' + (r.doc.uploadedAt | date: 'medium')) : 'Not saved yet' }}</span>
+              @if (r.doc.vendorDocumentId) { <span>· Vendor Master</span> }
+            </div>
+          </div>
+          @if (editable()) {
+            <button mat-icon-button type="button" matTooltip="Remove" (click)="remove(r.index)"
+              [attr.aria-label]="'Remove ' + (r.doc.documentName || r.doc.fileName)"><mat-icon>delete_outline</mat-icon></button>
+          }
+        </li>
+      }
+    </ol>
+  } @else {
+    <div class="vd-empty"><mat-icon>folder_open</mat-icon> {{ emptyText() }}</div>
+  }
+  @if (editable()) {
+    <input #files type="file" multiple hidden (change)="onFiles($event)" />
+    <button mat-stroked-button color="primary" type="button" class="vd-add" (click)="files.click()" [disabled]="uploading() > 0">
+      @if (uploading() > 0) { <mat-spinner diameter="16" /> } @else { <mat-icon>add_circle_outline</mat-icon> }
+      {{ uploading() > 0 ? 'Uploading ' + uploading() + '…' : 'Add Document' }}
+    </button>
+  }
+</section>

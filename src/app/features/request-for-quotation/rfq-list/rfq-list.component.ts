@@ -28,9 +28,10 @@ import {
 } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
 
-// One row per RFQ (its latest revision). No vendor or requisition column: an RFQ has several of each.
-// No project column either: the list holds the active project's RFQs only (chosen in the header).
-const COLUMNS = ['rfqNumber', 'revisionNo', 'subject', 'bidClosingDate', 'vendors', 'items', 'status', 'createdAt', 'actions'];
+// One compact two-line row per RFQ (its latest revision), made for projects with hundreds of RFQs.
+// No project column: the list holds the active project's RFQs only (chosen in the header). The
+// tracking ID and the other details stay in the RFQ itself.
+const COLUMNS = ['rfq', 'vendors', 'bidClosingDate', 'status', 'createdAt', 'actions'];
 
 /**
  * Requests for Quotation: one row per RFQ, showing its latest revision. The
@@ -75,6 +76,13 @@ export class RfqListComponent {
   protected readonly sortDirection = signal<'asc' | 'desc'>('desc');
   protected readonly search = signal('');
   protected readonly status = signal<RfqStatus | null>(null);
+
+  /** "Bright Supplies, ABC Engineering +2" — the first two vendors and how many more. */
+  protected vendorSummary(r: RfqListItem): string {
+    const names = r.vendorNames ?? [];
+    if (!names.length) return r.vendorCount ? `${r.vendorCount} vendor${r.vendorCount === 1 ? '' : 's'}` : 'No vendors';
+    return names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+  }
 
   protected readonly hasFilters = computed(() => !!(this.search() || this.status()));
   protected readonly canManage = computed(() => this.permissionService.hasPermission(PERMISSIONS.RFQ_MANAGE));

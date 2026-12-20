@@ -137,7 +137,7 @@
           placeholder="Auto-generated"
           autocomplete="off"
         />
-        <mat-hint>Leave empty to use the system code</mat-hint>
+        <mat-hint>Leave empty to generate one (MR + project code + 7 digits, e.g. MR02-0000001)</mat-hint>
         @if (err('mrNumber')) { <mat-error>{{ err('mrNumber') }}</mat-error> }
       </mat-form-field>
 

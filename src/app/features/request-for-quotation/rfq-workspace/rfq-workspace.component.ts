@@ -31,12 +31,13 @@ import { ProjectContextService } from '../../../core/project-context/project-con
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
 import { RfqService } from '../services/rfq.service';
 import { RfqDocumentsComponent, RfqPickableDocument } from '../components/rfq-documents/rfq-documents.component';
+import { RfqVendorDocumentsComponent } from '../components/rfq-vendor-documents/rfq-vendor-documents.component';
 import { RfqDeviationTableComponent } from '../components/rfq-deviation-table/rfq-deviation-table.component';
 import { RfqVendorPickerComponent } from '../components/rfq-vendor-picker/rfq-vendor-picker.component';
 import { RfqShareDrawerComponent, RfqShareDrawerData } from '../components/rfq-share-drawer/rfq-share-drawer.component';
 import { RfqMaterialPickerComponent, RfqMaterialPickerData } from '../components/rfq-material-picker/rfq-material-picker.component';
 import {
-  COMMERCIAL_FIELDS, RFQ_ADDITIONAL_QUALIFICATION_HINT, RFQ_DEFAULT_CHECKLIST, RFQ_EMAIL_STATUS_LABELS, RFQ_NDA_LABELS,
+  COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RFQ_ADDITIONAL_QUALIFICATION_HINT, RFQ_DEFAULT_CHECKLIST, RFQ_EMAIL_STATUS_LABELS, RFQ_NDA_LABELS,
   RFQ_NO_BALANCE_MESSAGE, RFQ_NUMBER_PATTERN, RFQ_STATUS_HINTS,
   PURCHASE_ORDER_SOURCE_HINT, RFQ_CHECKLIST_MAX_ITEMS, RFQ_ITEM_SOURCE_LABELS, RFQ_SOURCE_OPTIONS, RfqSourceOption, RfqItemSource, RfqMaterialListRow, RfqMaterialOption,
   RFQ_VENDOR_STATUS_LABELS, Rfq, RfqChecklistItem, RfqCompliance, RfqDeviation, RfqDocument, RfqDocumentSection,
@@ -111,6 +112,7 @@ const BUYER_SECTIONS: RfqDocumentSection[] = [
   'TECHNICAL_SPECIFICATION', 'DRAWING_DATASHEET',
 ];
 
+const COMMERCIAL_KEYS = new Set<RfqTextField>(COMMERCIAL_FIELDS.map((f) => f.key));
 const TEXT_KEYS: RfqTextField[] = [
   'subject', 'content', 'instructionsToBidders', 'scopeQuantityNotes', 'additionalQualificationRequirements',
   ...SCOPE_FIELDS.map((f) => f.key), ...TECHNICAL_FIELDS.map((f) => f.key), ...COMMERCIAL_FIELDS.map((f) => f.key),
@@ -153,7 +155,7 @@ const num = (v: string): number | null => {
     DatePipe, DecimalPipe, NgTemplateOutlet, MatButtonModule, MatCheckboxModule, MatChipsModule, MatDatepickerModule,
     MatDividerModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatProgressSpinnerModule, MatRadioModule,
     MatSelectModule, MatSlideToggleModule, MatTabsModule, MatTooltipModule, RouterLink,
-    RfqDocumentsComponent, RfqDeviationTableComponent, RfqVendorPickerComponent, RequisitionHistoryComponent,
+    RfqDocumentsComponent, RfqVendorDocumentsComponent, RfqDeviationTableComponent, RfqVendorPickerComponent, RequisitionHistoryComponent,
   ],
   providers: [provideNativeDateAdapter()],
   templateUrl: './rfq-workspace.component.html',
@@ -174,6 +176,9 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected readonly scopeFields = SCOPE_FIELDS;
   protected readonly technicalFields = TECHNICAL_FIELDS;
   protected readonly commercialFields = COMMERCIAL_FIELDS;
+  protected readonly vendorCommercialFields = VENDOR_COMMERCIAL_FIELDS;
+  /** An RFQ written before vendors entered the Commercial Terms may still carry the buyer's. */
+  protected readonly hasLegacyCommercial = computed(() => COMMERCIAL_FIELDS.some((f) => !!this.header()[f.key]?.trim()));
   /** Sealed-bid banner link: the Bid Opening screen (the API decides what the user may do there). */
   protected readonly canBidOpen = inject(PermissionService).hasPermission(PERMISSIONS.BID_OPENING_VIEW);
   protected readonly ndaOptions = Object.entries(RFQ_NDA_LABELS).map(([value, label]) => ({ value: value as RfqNdaScope, label }));
@@ -767,7 +772,8 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
 
   private buyerRequest(): RfqSaveRequest {
     const h = this.header();
-    const texts = Object.fromEntries(TEXT_KEYS.map((k) => [k, h[k]?.trim() ? h[k] : null])) as Partial<RfqTextFields>;
+    // Commercial Terms are the vendors' (RFQ-COM-001): the buyer never sends them (the API refuses them).
+    const texts = Object.fromEntries(TEXT_KEYS.filter((k) => !COMMERCIAL_KEYS.has(k)).map((k) => [k, h[k]?.trim() ? h[k] : null])) as Partial<RfqTextFields>;
     return {
       ...texts,
       // Unchanged generated number → null: the server hands out the next number (normally the same one).
