@@ -24,7 +24,7 @@
         <h2>Opening</h2>
         <dl class="bod-facts">
           <div><dt>Bid closing date</dt><dd>{{ d.bidClosingDate ? (d.bidClosingDate | date: 'mediumDate') : '—' }}</dd></div>
-          <div><dt>Responses received</dt><dd>{{ d.responseCount }} of {{ d.vendorCount }} vendors</dd></div>
+          <div><dt>Quotations received</dt><dd>{{ d.responseCount }} of {{ d.vendorCount }} vendors</dd></div>
           <div><dt>Authorizations</dt><dd>{{ d.authorizedCount }} of {{ d.requiredCount }} required</dd></div>
           @if (d.openedAt) { <div><dt>Bids opened</dt><dd>{{ d.openedAt | date: 'medium' }}</dd></div> }
         </dl>
@@ -99,7 +99,7 @@
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="4" class="bod-muted">No vendor has submitted a response yet.</td></tr>
+              <tr><td colspan="4" class="bod-muted">No vendor has submitted a quotation yet.</td></tr>
             }
           </tbody>
         </table>

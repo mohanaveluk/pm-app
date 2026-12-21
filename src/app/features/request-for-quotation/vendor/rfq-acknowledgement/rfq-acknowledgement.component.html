@@ -42,10 +42,10 @@
         <mat-icon>{{ a.willSubmitQuotation ? 'task_alt' : 'block' }}</mat-icon>
         <span>
           {{ a.willSubmitQuotation ? 'You acknowledged this RFQ' : 'You declined this RFQ' }}
-          on {{ a.acknowledgedAt | date: 'medium' }}{{ a.willSubmitQuotation ? ' — prepare and submit your response.' : '.' }}
+          on {{ a.acknowledgedAt | date: 'medium' }}{{ a.willSubmitQuotation ? ' — prepare and submit your quotation.' : '.' }}
         </span>
         @if (a.willSubmitQuotation) {
-          <button mat-flat-button color="primary" (click)="respond()"><mat-icon>edit_note</mat-icon> Respond to RFQ</button>
+          <button mat-flat-button color="primary" (click)="respond()"><mat-icon>edit_note</mat-icon> Prepare Quotation</button>
         }
       </div>
     } @else if (!edit) {
@@ -93,15 +93,16 @@
         </mat-form-field>
       </div>
 
-      <h2 class="ak-section">3. Will you submit a quotation?</h2>
-      <mat-radio-group class="ak-radios" [class.ak-radios--error]="!!err['willSubmitQuotation']" [value]="willSubmitQuotation()"
-        [disabled]="!edit || participate() === false" (change)="willSubmitQuotation.set($event.value)" aria-label="Will you submit a quotation">
-        <mat-radio-button [value]="true">Yes</mat-radio-button>
-        <mat-radio-button [value]="false">No</mat-radio-button>
-      </mat-radio-group>
-      @if (err['willSubmitQuotation']) { <div class="ak-error">{{ err['willSubmitQuotation'] }}</div> }
+      <!-- "Will you submit a quotation?" follows the participation answer (Yes → Yes); shown only for an older acknowledgement that differs. -->
+      @if (showQuotationQuestion()) {
+        <h2 class="ak-section">3. Will you submit a quotation?</h2>
+        <mat-radio-group class="ak-radios" [value]="willSubmitQuotation()" disabled aria-label="Will you submit a quotation">
+          <mat-radio-button [value]="true">Yes</mat-radio-button>
+          <mat-radio-button [value]="false">No</mat-radio-button>
+        </mat-radio-group>
+      }
 
-      <h2 class="ak-section">4. Name &amp; Date</h2>
+      <h2 class="ak-section">{{ showQuotationQuestion() ? 4 : 3 }}. Name &amp; Date</h2>
       <div class="ak-sign">
         <div><span class="ak-label">Name</span><strong>{{ vendorName() || '—' }}</strong></div>
         <div><span class="ak-label">Date</span><strong>{{ (done()?.acknowledgedAt ?? now()) | date: 'medium' }}</strong></div>

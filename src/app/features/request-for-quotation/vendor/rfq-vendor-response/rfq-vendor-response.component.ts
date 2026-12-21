@@ -20,7 +20,7 @@ import { RfqService } from '../../services/rfq.service';
 import { RfqVendorDocumentsComponent, vendorDocumentIssues } from '../../components/rfq-vendor-documents/rfq-vendor-documents.component';
 import { RfqDeviationTableComponent, deviationIssues } from '../../components/rfq-deviation-table/rfq-deviation-table.component';
 import {
-  COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RfqVendorCommercialKey, RfqVendorCommercialTerms, OTHER_CHARGE_SUGGESTIONS, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
+  COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RFQ_MAX_ADDITIONAL_TERMS, RfqVendorCommercialKey, RfqVendorCommercialTerms, OTHER_CHARGE_SUGGESTIONS, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
   RfqChecklistItem, RfqDeviation, RfqDocument, RfqOtherCharge, RfqStatus, RfqTextFieldDef, RfqVendorDocument,
   RfqVendorResponse, RfqVendorResponseRequest, RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel,
 } from '../../models/rfq.model';
@@ -79,6 +79,18 @@ const humanize = (v: string) => v.toLowerCase().replace(/_/g, ' ').replace(/\b\w
  * the buyer. It can revise the response until the revision is closed or a
  * newer revision is issued.
  */
+/** Tab positions the screen can open on. */
+const VENDOR_TABS = { letter: 0, commercial: 5, schedule: 6 } as const;
+
+/** One Additional Term being edited (uid keeps the row while its position changes). */
+interface AdditionalTermRow { uid: number; label: string; terms: string }
+
+/** Both parts of every Additional Term are required. */
+export function additionalTermIssues(terms: Array<{ label: string; terms: string }>): string[] {
+  return terms.flatMap((t, i) => (t.label.trim() && t.terms.trim()
+    ? [] : [`Commercial Terms: enter the term title and the actual terms of additional term ${i + 1}.`]));
+}
+
 @Component({
   selector: 'app-rfq-vendor-response',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -108,7 +120,8 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly legacyCommercialFields = COMMERCIAL_FIELDS;
   protected readonly chargeSuggestions = OTHER_CHARGE_SUGGESTIONS;
   protected readonly humanize = humanize;
-  protected readonly tabCount = 12;
+  protected readonly tabCount = 13;
+  protected readonly maxAdditionalTerms = RFQ_MAX_ADDITIONAL_TERMS;
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
@@ -132,6 +145,10 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly qualification = signal<RfqDocument[]>([]);
   /** The vendor's Commercial Terms (RFQ-COM-001). */
   protected readonly commercialTerms = signal<RfqVendorCommercialTerms>({});
+  /** Additional Terms (Sr. No. is the position, so it renumbers when one is removed). */
+  protected readonly additionalTerms = signal<AdditionalTermRow[]>([]);
+  protected readonly technicalDocuments = signal<RfqDocument[]>([]);
+  private termUid = 1;
   protected readonly hasLegacyCommercial = computed(() => COMMERCIAL_FIELDS.some((f) => !!this.rfq()?.[f.key]));
   protected readonly quotedCurrency = signal('');
   protected readonly vendorDocuments = signal<RfqVendorDocument[]>([]);
@@ -201,6 +218,9 @@ export class RfqVendorResponseComponent implements OnInit {
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
+    // "Submit for Quotation" opens on the vendor's own part (Commercial Terms); other tabs stay one click away.
+    const initial = this.route.snapshot.data['initialTab'] as keyof typeof VENDOR_TABS | undefined;
+    if (initial && initial in VENDOR_TABS) this.tabIndex.set(VENDOR_TABS[initial]);
     if (id) void this.load(id);
   }
 
@@ -259,6 +279,8 @@ export class RfqVendorResponseComponent implements OnInit {
     this.commercialDeviations.set((own?.deviations ?? []).filter((d) => d.category === 'COMMERCIAL').map((d) => ({ ...d })));
     this.qualification.set((own?.qualificationDocuments ?? []).map((d) => ({ ...d })));
     this.commercialTerms.set({ ...(own?.commercialTerms ?? {}) });
+    this.additionalTerms.set((own?.additionalTerms ?? []).map((t) => ({ uid: this.termUid++, label: t.label, terms: t.terms })));
+    this.technicalDocuments.set((own?.technicalDocuments ?? []).map((d) => ({ ...d })));
     this.quotedCurrency.set(own?.quotedCurrency ?? '');
   }
 
@@ -267,6 +289,20 @@ export class RfqVendorResponseComponent implements OnInit {
   protected text(key: RfqTextFieldDef['key']): string { return this.rfq()?.[key] ?? ''; }
   protected term(key: RfqVendorCommercialKey): string { return this.commercialTerms()[key] ?? ''; }
   protected setTerm(key: RfqVendorCommercialKey, value: string): void { this.commercialTerms.update((t) => ({ ...t, [key]: value })); }
+
+  // ── Additional Terms ─────────────────────────────────────────────
+
+  protected addAdditionalTerm(): void {
+    if (this.additionalTerms().length >= RFQ_MAX_ADDITIONAL_TERMS) return;
+    this.additionalTerms.update((list) => [...list, { uid: this.termUid++, label: '', terms: '' }]);
+  }
+  protected setAdditionalTerm(uid: number, patch: Partial<AdditionalTermRow>): void {
+    this.additionalTerms.update((list) => list.map((t) => (t.uid === uid ? { ...t, ...patch } : t)));
+  }
+  protected removeAdditionalTerm(uid: number): void {
+    this.additionalTerms.update((list) => list.filter((t) => t.uid !== uid));
+  }
+  protected termMissing(value: string): boolean { return this.attempted() && !value.trim(); }
   protected docsOf(...sections: RfqDocument['section'][]): RfqDocument[] {
     return (this.rfq()?.documents ?? []).filter((d) => sections.includes(d.section));
   }
@@ -381,6 +417,7 @@ export class RfqVendorResponseComponent implements OnInit {
     });
     return [
       ...out,
+      ...additionalTermIssues(this.additionalTerms()),
       ...vendorDocumentIssues(this.qualification().filter(this.additionalOnly)),
       ...deviationIssues(this.technicalDeviations()).map((m) => m.replace('Deviation item', 'Technical deviation')),
       ...deviationIssues(this.commercialDeviations(), 'Terms and Conditions').map((m) => m.replace('Deviation item', 'Commercial deviation')),
@@ -405,11 +442,11 @@ export class RfqVendorResponseComponent implements OnInit {
     if (submit) {
       const p = this.progress();
       const data: ConfirmDialogData = {
-        title: this.myStatus() === 'RESPONDED' ? 'Submit the updated response?' : 'Submit your response?',
+        title: this.myStatus() === 'RESPONDED' ? 'Submit the updated quotation?' : 'Submit your quotation?',
         message: `You bid for ${p.bid} of ${p.items} line${p.items === 1 ? '' : 's'}${p.notToBid ? ` (${p.notToBid} not to bid)` : ''}. ` +
-          `Your response to RFQ ${rfq.rfqNumber} Rev ${rfq.revisionNo} is sent to the buyer, who is emailed. ` +
+          `Your quotation for RFQ ${rfq.rfqNumber} Rev ${rfq.revisionNo} is sent to the buyer, who is emailed. ` +
           'You can still update it until the buyer closes the RFQ or issues a new revision.',
-        confirmText: 'Submit Response',
+        confirmText: 'Submit Quotation',
         icon: 'send',
       };
       if (!(await lastValueFrom(this.dialog.open(ConfirmDialogComponent, { data, width: '480px' }).afterClosed()))) return;
@@ -442,6 +479,11 @@ export class RfqVendorResponseComponent implements OnInit {
           section: d.section, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
           mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, vendorDocumentId: d.vendorDocumentId,
         })),
+      additionalTerms: this.additionalTerms().map((t) => ({ label: t.label.trim(), terms: t.terms.trim() })),
+      technicalDocuments: this.technicalDocuments().map((d) => ({
+        section: 'VENDOR_TECHNICAL' as const, documentName: d.documentName, documentUrl: d.documentUrl, fileName: d.fileName,
+        mimeType: d.mimeType, fileSizeBytes: d.fileSizeBytes, shortDescription: d.shortDescription?.trim() || null,
+      })),
       commercialTerms: Object.fromEntries(VENDOR_COMMERCIAL_FIELDS.map((f) => [f.key, this.term(f.key).trim() || null])),
       submit,
     };
@@ -450,9 +492,9 @@ export class RfqVendorResponseComponent implements OnInit {
       const saved = (await lastValueFrom(this.service.saveVendorResponse(rfq.id, request))).data;
       this.apply(saved);
       this.attempted.set(false);
-      this.snack.open(submit ? 'Response submitted — the buyer has been notified' : 'Response saved as draft', 'OK', { duration: 4000 });
+      this.snack.open(submit ? 'Quotation submitted — the buyer has been notified' : 'Quotation saved as draft', 'OK', { duration: 4000 });
     } catch (err) {
-      this.snack.open(this.messageOf(err, 'Unable to save your response.'), 'Close', { duration: 6000, panelClass: ['error-snackbar'] });
+      this.snack.open(this.messageOf(err, 'Unable to save your quotation.'), 'Close', { duration: 6000, panelClass: ['error-snackbar'] });
     } finally {
       this.saving.set(false);
     }
@@ -462,7 +504,8 @@ export class RfqVendorResponseComponent implements OnInit {
 
   protected next(): void { this.tabIndex.update((i) => Math.min(i + 1, this.tabCount - 1)); }
   protected previous(): void { this.tabIndex.update((i) => Math.max(i - 1, 0)); }
-  protected backToList(): void { void this.router.navigate(['/vendor-rfqs']); }
+  /** Back to the list this RFQ was opened from (Requests for Quotation or Submit for Quotation). */
+  protected backToList(): void { void this.router.navigate([this.route.snapshot.data['backTo'] ?? '/vendor-rfqs']); }
   protected acknowledge(): void {
     const r = this.rfq();
     if (r) void this.router.navigate(['/vendor-rfqs', r.id, 'acknowledge']);

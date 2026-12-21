@@ -79,12 +79,12 @@
                   </button>
                 }
                 <button mat-menu-item (click)="downloadPdf({ rfqVendorId: sel.id, withResponse: false })">
-                  <mat-icon>article</mat-icon> RFQ only (without response)
+                  <mat-icon>article</mat-icon> RFQ only (without quotation)
                 </button>
                 <mat-divider />
               }
               <button mat-menu-item [matMenuTriggerFor]="pdfVendors"><mat-icon>storefront</mat-icon> Another vendor</button>
-              <button mat-menu-item (click)="downloadPdf()" matTooltip="Every vendor and every response in one PDF" matTooltipPosition="left">
+              <button mat-menu-item (click)="downloadPdf()" matTooltip="Every vendor and every quotation in one PDF" matTooltipPosition="left">
                 <mat-icon>library_books</mat-icon> All vendors (complete package)
               </button>
             </mat-menu>
@@ -98,9 +98,9 @@
             <mat-menu #pdfVendor="matMenu">
               <ng-template matMenuContent let-v="v">
                 @if (v.status === 'RESPONDED') {
-                  <button mat-menu-item (click)="downloadPdf({ rfqVendorId: v.id, withResponse: true })"><mat-icon>description</mat-icon> With its response</button>
+                  <button mat-menu-item (click)="downloadPdf({ rfqVendorId: v.id, withResponse: true })"><mat-icon>description</mat-icon> With its quotation</button>
                 }
-                <button mat-menu-item (click)="downloadPdf({ rfqVendorId: v.id, withResponse: false })"><mat-icon>article</mat-icon> RFQ only (without response)</button>
+                <button mat-menu-item (click)="downloadPdf({ rfqVendorId: v.id, withResponse: false })"><mat-icon>article</mat-icon> RFQ only (without quotation)</button>
               </ng-template>
             </mat-menu>
           }
@@ -205,7 +205,7 @@
       @if (responses().length) {
         <div class="rw-respick">
           <mat-form-field appearance="outline" class="rw-respick__field" subscriptSizing="dynamic">
-            <mat-label>Vendor response</mat-label>
+            <mat-label>Vendor quotation</mat-label>
             <mat-select [value]="selectedResponse()?.id" (selectionChange)="selectedResponseId.set($event.value)">
               @for (x of responses(); track x.id) {
                 <mat-option [value]="x.id">{{ x.vendorName }} — {{ vendorStatusText(x.status) }}</mat-option>
@@ -216,12 +216,12 @@
             <span [class]="vendorStatusClass(s.status)">{{ vendorStatusText(s.status) }}</span>
             @if (s.respondedAt) { <span class="rw-muted">Submitted {{ s.respondedAt | date: 'medium' }}</span> }
             @if (perm.canShare && s.status === 'RESPONDED') {
-              <button mat-stroked-button color="primary" type="button" (click)="openShare(s)"><mat-icon>share</mat-icon> Share Response</button>
+              <button mat-stroked-button color="primary" type="button" (click)="openShare(s)"><mat-icon>share</mat-icon> Share Quotation</button>
             }
           }
         </div>
       } @else {
-        <div class="rw-empty"><mat-icon>storefront</mat-icon> {{ r?.status === 'DRAFT' || !r ? 'Vendors answer here once the RFQ is issued.' : 'No vendor responses yet.' }}</div>
+        <div class="rw-empty"><mat-icon>storefront</mat-icon> {{ r?.status === 'DRAFT' || !r ? 'Vendors answer here once the RFQ is issued.' : 'No vendor quotations yet.' }}</div>
       }
     </ng-template>
 
@@ -432,7 +432,7 @@
             <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: commercialFields, editable: false }" />
           }
           @if (buyer && !rfq()?.vendors?.length) {
-            <div class="rw-empty"><mat-icon>info</mat-icon> Commercial Terms are entered by each vendor in its response — they appear here once the RFQ is issued.</div>
+            <div class="rw-empty"><mat-icon>info</mat-icon> Commercial Terms are entered by each vendor in its quotation — they appear here once the RFQ is issued.</div>
           }
           <ng-container [ngTemplateOutlet]="responsePicker" />
           @if (selectedResponse(); as s) {
@@ -442,6 +442,21 @@
                   <div class="rw-term"><div class="rw-term__label">{{ f.label }}</div><div class="rw-term__value">{{ t[f.key] || '—' }}</div></div>
                 }
               </div>
+              <h4 class="rw-subtitle"><mat-icon>playlist_add</mat-icon> Additional Terms</h4>
+              @if (s.additionalTerms?.length) {
+                <div class="rg-scroll">
+                  <table class="pl-grid-table rg-table" aria-label="Additional terms">
+                    <thead><tr><th class="rg-sr">Sr. No.</th><th>Title</th><th>Terms</th></tr></thead>
+                    <tbody>
+                      @for (a of s.additionalTerms; track $index) {
+                        <tr><td class="rg-sr">{{ $index + 1 }}</td><td>{{ a.label }}</td><td class="rg-pre">{{ a.terms }}</td></tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <div class="rw-empty"><mat-icon>notes</mat-icon> No additional terms.</div>
+              }
             } @else if (rfq()?.sealedVendorIds?.includes(s.id)) {
               <div class="rw-empty"><mat-icon>lock</mat-icon> {{ s.vendorName }}'s commercial terms are sealed with its prices until the bid opening.</div>
             } @else {
@@ -658,7 +673,7 @@
         </ng-template>
         <section class="rw-section">
           <div class="rw-bar">
-            <span class="rw-muted">Each vendor is emailed separately and answers with its own response.</span>
+            <span class="rw-muted">Each vendor is emailed separately and answers with its own quotation.</span>
             <span class="rw-spacer"></span>
             @if (r && r.status !== 'DRAFT') {
               <button mat-stroked-button type="button" (click)="refresh()"><mat-icon>refresh</mat-icon> Refresh</button>
@@ -668,9 +683,9 @@
             <div class="rw-empty"><mat-icon>schedule_send</mat-icon> {{ vendorIds().length }} vendor{{ vendorIds().length === 1 ? '' : 's' }} selected — they are emailed when the revision is issued. Change the selection on the RFQ Letter tab.</div>
           } @else {
             <div class="rg-scroll">
-              <table class="pl-grid-table rg-table rw-vendors" aria-label="Vendors and responses">
+              <table class="pl-grid-table rg-table rw-vendors" aria-label="Vendors and quotations">
                 <thead>
-                  <tr><th class="rg-sr">#</th><th>Vendor</th><th>RFQ Email</th><th>Status</th><th>Acknowledged</th><th>Responded</th><th>Lines Bid</th><th>Total</th><th>Actions</th></tr>
+                  <tr><th class="rg-sr">#</th><th>Vendor</th><th>RFQ Email</th><th>Status</th><th>Acknowledged</th><th>Quotation Submitted</th><th>Lines Bid</th><th>Total</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                   @for (v of r.responses; track v.id; let i = $index) {
@@ -695,11 +710,11 @@
                       <td class="rg-num">{{ v.quotedTotal != null ? (v.quotedTotal | number: '1.2-2') + ' ' + (v.quotedCurrency || '') : '—' }}</td>
                       <td class="rw-actions">
                         @if (v.status !== 'ISSUED') {
-                          <button mat-icon-button type="button" matTooltip="View response" (click)="viewResponse(v)" [attr.aria-label]="'View ' + v.vendorName + ' response'"><mat-icon>visibility</mat-icon></button>
+                          <button mat-icon-button type="button" matTooltip="View quotation" (click)="viewResponse(v)" [attr.aria-label]="'View ' + v.vendorName + ' quotation'"><mat-icon>visibility</mat-icon></button>
                         }
                         @if (perm.canShare && v.status === 'RESPONDED') {
-                          <button mat-icon-button type="button" matTooltip="Share Response with material requisition users" (click)="openShare(v)"
-                            [attr.aria-label]="'Share ' + v.vendorName + ' response'"><mat-icon>share</mat-icon></button>
+                          <button mat-icon-button type="button" matTooltip="Share Quotation with material requisition users" (click)="openShare(v)"
+                            [attr.aria-label]="'Share ' + v.vendorName + ' quotation'"><mat-icon>share</mat-icon></button>
                         }
                       </td>
                     </tr>
@@ -729,6 +744,18 @@
           @if (selectedResponse(); as s) {
             <h4 class="rw-subtitle"><mat-icon>upload_file</mat-icon> Vendor Documents — {{ s.vendorName }}</h4>
             <app-rfq-vendor-documents [documents]="s.qualificationDocuments" [emptyText]="s.vendorName + ' has not submitted any documents yet.'" />
+          }
+        </section>
+      </mat-tab>
+
+      <!-- Vendor Technical Documents (submitted by each vendor; read-only for the buyer) -->
+      <mat-tab label="Vendor Technical Documents">
+        <section class="rw-section">
+          <ng-container [ngTemplateOutlet]="responsePicker" />
+          @if (selectedResponse(); as s) {
+            <h4 class="rw-subtitle"><mat-icon>engineering</mat-icon> Vendor Technical Documents — {{ s.vendorName }}</h4>
+            <app-rfq-vendor-documents kind="technical" [documents]="s.technicalDocuments ?? []"
+              [emptyText]="s.vendorName + ' has not submitted any technical documents yet.'" />
           }
         </section>
       </mat-tab>
@@ -901,7 +928,7 @@
             <div><dt>Items</dt><dd>{{ includedLines().length }}</dd></div>
             <div><dt>Compliance items</dt><dd>{{ compliances().length }}</dd></div>
             <div><dt>Documents</dt><dd>{{ documents().length }}</dd></div>
-            @if (r && r.status !== 'DRAFT') { <div><dt>Responses</dt><dd>{{ vendorCounts().responded }} of {{ vendorCounts().total }}</dd></div> }
+            @if (r && r.status !== 'DRAFT') { <div><dt>Quotations</dt><dd>{{ vendorCounts().responded }} of {{ vendorCounts().total }}</dd></div> }
           </dl>
           @if (buyer) {
             @if (issueBlockers().length) {

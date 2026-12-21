@@ -107,12 +107,12 @@ export class RfqShareDrawerComponent implements OnInit {
       }));
       const r = res.data;
       this.snack.open(
-        r.failed.length ? `Shared with ${r.sent.length}; the email to ${r.failed.join(', ')} failed` : res.message || 'Response shared',
+        r.failed.length ? `Shared with ${r.sent.length}; the email to ${r.failed.join(', ')} failed` : res.message || 'Quotation shared',
         'OK', { duration: r.failed.length ? 7000 : 4000, ...(r.failed.length ? { panelClass: ['error-snackbar'] } : {}) },
       );
       this.ref.close(r);
     } catch (err) {
-      this.snack.open(this.messageOf(err, 'Unable to share the response.'), 'Close', { duration: 6000, panelClass: ['error-snackbar'] });
+      this.snack.open(this.messageOf(err, 'Unable to share the quotation.'), 'Close', { duration: 6000, panelClass: ['error-snackbar'] });
     } finally {
       this.sending.set(false);
     }

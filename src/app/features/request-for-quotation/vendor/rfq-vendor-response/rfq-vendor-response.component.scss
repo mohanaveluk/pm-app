@@ -100,3 +100,7 @@
 .vr-price-free .vr-pc { display: none; }
 
 .vr-master-title { margin-top: 24px; }
+
+.vr-terms { td { vertical-align: top; } textarea.rg-input { width: 100%; resize: vertical; } input.rg-input { width: 100%; } }
+.vr-terms-add { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.vr-err { color: var(--error); font-size: 0.78rem; }

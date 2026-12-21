@@ -1,24 +1,31 @@
 <div class="pl-page">
   <div class="pl-header">
     <div>
-      <h1>Requests for Quotation</h1>
-      <p>Acknowledge the RFQs issued to you, then submit your response — prices, documents, checklist, compliance and deviations.</p>
+      @if (submitMode) {
+        <h1>Submit for Quotation</h1>
+        <p>The RFQs you have acknowledged. Open one to fill in your quotation — it starts at Commercial Terms, then Price Schedule and your documents.</p>
+      } @else {
+        <h1>Requests for Quotation</h1>
+        <p>Acknowledge the RFQs issued to you, then submit your quotation — prices, documents, checklist, compliance and deviations.</p>
+      }
     </div>
   </div>
 
   @if (summary(); as s) {
     <div class="vl-stats">
-      <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'ISSUED'" (click)="setStage('ISSUED')">
-        <span class="vl-stat__n">{{ s.awaitingAcknowledgement }}</span><span>To acknowledge</span>
-      </button>
+      @if (!submitMode) {
+        <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'ISSUED'" (click)="setStage('ISSUED')">
+          <span class="vl-stat__n">{{ s.awaitingAcknowledgement }}</span><span>To acknowledge</span>
+        </button>
+      }
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'ACKNOWLEDGED'" (click)="setStage('ACKNOWLEDGED')">
-        <span class="vl-stat__n">{{ s.acknowledged }}</span><span>Response due</span>
+        <span class="vl-stat__n">{{ s.acknowledged }}</span><span>Quotation due</span>
       </button>
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'RESPONDED'" (click)="setStage('RESPONDED')">
-        <span class="vl-stat__n">{{ s.responded }}</span><span>Response submitted</span>
+        <span class="vl-stat__n">{{ s.responded }}</span><span>Quotation submitted</span>
       </button>
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'all'" (click)="setStage('all')">
-        <span class="vl-stat__n">{{ s.total }}</span><span>All RFQs</span>
+        <span class="vl-stat__n">{{ submitMode ? s.acknowledged + s.responded : s.total }}</span><span>{{ submitMode ? 'All acknowledged' : 'All RFQs' }}</span>
       </button>
     </div>
   }

@@ -5,7 +5,17 @@
         <li class="vd-item">
           <span class="vd-no">Document {{ i + 1 }}</span>
           <div class="vd-body">
-            @if (editable()) {
+            @if (technical()) {
+              @if (editable()) {
+                <mat-form-field appearance="outline" class="vd-title" subscriptSizing="dynamic">
+                  <mat-label>Short Description (optional)</mat-label>
+                  <input matInput maxlength="500" [value]="r.doc.shortDescription ?? ''" placeholder="e.g. General arrangement drawing"
+                    (input)="setDescription(r.index, $any($event.target).value)" />
+                </mat-form-field>
+              } @else {
+                <strong class="vd-name">{{ r.doc.shortDescription || 'No description' }}</strong>
+              }
+            } @else if (editable()) {
               <mat-form-field appearance="outline" class="vd-title" subscriptSizing="dynamic">
                 <mat-label>Document Title</mat-label>
                 <input matInput required maxlength="200" [value]="r.doc.documentName" placeholder="e.g. Company Registration Certificate"
@@ -31,10 +41,38 @@
         </li>
       }
     </ol>
-  } @else {
+  } @else if (!pending().length) {
     <div class="vd-empty"><mat-icon>folder_open</mat-icon> {{ emptyText() }}</div>
   }
-  @if (editable()) {
+
+  @if (editable() && technical()) {
+    @if (pending().length) {
+      <ol class="vd-list">
+        @for (p of pending(); track p.uid) {
+          <li class="vd-item vd-item--new">
+            <span class="vd-no">New document</span>
+            <div class="vd-body vd-entry">
+              <mat-form-field appearance="outline" class="vd-title" subscriptSizing="dynamic">
+                <mat-label>Short Description (optional)</mat-label>
+                <input matInput maxlength="500" [value]="p.description" placeholder="e.g. General arrangement drawing"
+                  (input)="setPendingDescription(p.uid, $any($event.target).value)" />
+              </mat-form-field>
+              <input #entryFile type="file" hidden (change)="onEntryFile(p, $event)" />
+              <button mat-flat-button color="primary" type="button" class="vd-add" (click)="entryFile.click()" [disabled]="p.uploading">
+                @if (p.uploading) { <mat-spinner diameter="16" /> } @else { <mat-icon>upload_file</mat-icon> }
+                {{ p.uploading ? 'Uploading…' : 'Choose File' }}
+              </button>
+            </div>
+            <button mat-icon-button type="button" matTooltip="Remove this entry" (click)="dropEntry(p.uid)" [disabled]="p.uploading"
+              aria-label="Remove this entry"><mat-icon>close</mat-icon></button>
+          </li>
+        }
+      </ol>
+    }
+    <button mat-stroked-button color="primary" type="button" class="vd-add" (click)="addEntry()">
+      <mat-icon>add_circle_outline</mat-icon> Add Document
+    </button>
+  } @else if (editable()) {
     <input #files type="file" multiple hidden (change)="onFiles($event)" />
     <button mat-stroked-button color="primary" type="button" class="vd-add" (click)="files.click()" [disabled]="uploading() > 0">
       @if (uploading() > 0) { <mat-spinner diameter="16" /> } @else { <mat-icon>add_circle_outline</mat-icon> }

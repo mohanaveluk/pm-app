@@ -59,6 +59,8 @@ export class RfqAcknowledgementComponent implements OnInit {
   protected readonly documents = signal<RfqDocument[]>([]);
   protected readonly participate = signal<boolean | null>(null);
   protected readonly willSubmitQuotation = signal<boolean | null>(null);
+  /** Only an acknowledgement saved before the questions were merged can say "participate, but no quotation": show its answer. */
+  protected readonly showQuotationQuestion = computed(() => this.participate() === true && this.willSubmitQuotation() === false);
   protected readonly vendorName = signal('');
   protected readonly contactPerson = signal('');
   protected readonly email = signal('');
@@ -113,8 +115,9 @@ export class RfqAcknowledgementComponent implements OnInit {
 
   protected setParticipate(value: boolean): void {
     this.participate.set(value);
-    // Not participating means no quotation.
-    if (!value) this.willSubmitQuotation.set(false);
+    // Participating means submitting a quotation (and not participating, none): the
+    // separate "Will you submit a quotation?" question would only repeat the answer.
+    this.willSubmitQuotation.set(value);
   }
 
   protected valueOf(event: Event): string {
@@ -134,7 +137,7 @@ export class RfqAcknowledgementComponent implements OnInit {
     const data: ConfirmDialogData = willQuote
       ? {
         title: `Acknowledge RFQ ${form.rfqNumber}?`,
-        message: 'You confirm your participation and that you will submit a quotation. The buyer is notified, and you can then prepare your response.',
+        message: 'You confirm your participation and that you will submit a quotation. The buyer is notified, and you can then prepare your quotation.',
         confirmText: 'Submit Acknowledgement', icon: 'task_alt',
       }
       : {
@@ -164,7 +167,7 @@ export class RfqAcknowledgementComponent implements OnInit {
       this.attempted.set(false);
       // The RFQ menu entry appears once the vendor has acknowledged an RFQ.
       this.access.refresh();
-      this.snack.open(willQuote ? 'RFQ acknowledged — you can now prepare your response' : 'RFQ declined', 'OK', { duration: 4000 });
+      this.snack.open(willQuote ? 'RFQ acknowledged — you can now prepare your quotation' : 'RFQ declined', 'OK', { duration: 4000 });
       if (willQuote) void this.router.navigate(['/vendor-rfqs', form.rfqId]);
     } catch (err) {
       this.snack.open(this.messageOf(err, 'Unable to submit the acknowledgement.'), 'Close', { duration: 6000, panelClass: ['error-snackbar'] });

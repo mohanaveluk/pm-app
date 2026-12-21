@@ -20,6 +20,6 @@ export const VENDOR_RFQ_ROUTES: Routes = [
   {
     path: ':id',
     loadComponent: () => import('./rfq-vendor-response/rfq-vendor-response.component').then((m) => m.RfqVendorResponseComponent),
-    data: { breadcrumb: 'Response' },
+    data: { breadcrumb: 'Quotation' },
   },
 ];
