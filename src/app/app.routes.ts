@@ -218,6 +218,12 @@ export const routes: Routes = [
         data: { breadcrumb: 'Requests for Quotation', title: 'Requests for Quotation', icon: 'request_quote', permission: PERMISSIONS.RFQ_RESPOND },
       },
       {
+        path: 'submit-quotations',
+        loadChildren: () => import('./features/request-for-quotation/vendor/submit-quotation.routes').then(m => m.SUBMIT_QUOTATION_ROUTES),
+        canActivate: [permissionGuard],
+        data: { breadcrumb: 'Submit for Quotation', title: 'Submit for Quotation', icon: 'edit_note', permission: PERMISSIONS.RFQ_RESPOND },
+      },
+      {
         path: 'rfqs',
         loadChildren: () => import('./features/request-for-quotation/rfq.routes').then(m => m.RFQ_ROUTES),
         canActivate: [permissionGuard, projectContextGuard],

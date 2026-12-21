@@ -104,7 +104,7 @@ const PDF_LUMP_SUM_UOM = 'LOT';
 /** Tab order (indexes used to jump between tabs). */
 export const RFQ_TABS = {
   letter: 0, instructions: 1, scope: 2, technical: 3, drawings: 4, commercial: 5, schedule: 6, vendors: 7,
-  qualification: 8, compliance: 9, deviation: 10, checklist: 11, review: 12,
+  qualification: 8, technicalDocuments: 9, compliance: 10, deviation: 11, checklist: 12, review: 13,
 } as const;
 
 const BUYER_SECTIONS: RfqDocumentSection[] = [
@@ -172,7 +172,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   private readonly viewContainerRef = inject(ViewContainerRef);
 
   protected readonly tabs = RFQ_TABS;
-  protected readonly tabCount = 13;
+  protected readonly tabCount = 14;
   protected readonly scopeFields = SCOPE_FIELDS;
   protected readonly technicalFields = TECHNICAL_FIELDS;
   protected readonly commercialFields = COMMERCIAL_FIELDS;
@@ -866,7 +866,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     const ok = await this.confirm({
       title: `Issue Rev ${this.revisionNo()} to ${n} vendor${n === 1 ? '' : 's'}?`,
       message: `Each vendor is emailed separately (none sees the others) with links to acknowledge and view the RFQ.`
-        + (superseding ? ` Rev ${this.revisionNo() - 1} becomes read-only history, with its responses.` : '')
+        + (superseding ? ` Rev ${this.revisionNo() - 1} becomes read-only history, with its quotations.` : '')
         + ' After issuing, only the compliance requirements can still change.',
       confirmText: 'Issue RFQ',
       icon: 'send',

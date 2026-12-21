@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
 import { MatButtonModule } from '@angular/material/button';
@@ -49,6 +49,8 @@ const COLUMNS = ['rfqNumber', 'subject', 'customer', 'bidClosingDate', 'items', 
 export class VendorRfqListComponent {
   private readonly service = inject(RfqService);
   private readonly router = inject(Router);
+  /** 'submit' = "Submit for Quotation": acknowledged RFQs only, opened on the Commercial Terms tab. */
+  protected readonly submitMode = inject(ActivatedRoute).snapshot.data['vendorListMode'] === 'submit';
   private readonly access = inject(VendorRfqAccessService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly snack = inject(MatSnackBar);
@@ -84,6 +86,7 @@ export class VendorRfqListComponent {
           sortOrder: 'ASC',
           search: this.search() || undefined,
           vendorStatus: stage === 'all' ? undefined : stage,
+          acknowledgedOnly: this.submitMode || undefined,
         }).pipe(
           tap((res) => {
             this.rows.set(res.data?.items ?? []);
@@ -138,7 +141,7 @@ export class VendorRfqListComponent {
     const open = row.status === 'ISSUED';
     switch (open ? row.myStatus : null) {
       case 'ISSUED': return { label: 'Acknowledge', icon: 'task_alt', primary: true };
-      case 'ACKNOWLEDGED': return { label: 'Respond', icon: 'edit_note', primary: true };
+      case 'ACKNOWLEDGED': return { label: 'Submit Quotation', icon: 'edit_note', primary: true };
       case 'RESPONDED': return { label: 'View', icon: 'visibility', primary: false };
       default: return { label: 'View', icon: 'visibility', primary: false };
     }
@@ -146,6 +149,10 @@ export class VendorRfqListComponent {
 
   protected open(row: RfqListItem, event?: Event): void {
     event?.stopPropagation();
+    if (this.submitMode) {
+      void this.router.navigate(['/submit-quotations', row.id]);
+      return;
+    }
     if (row.myStatus === 'ISSUED' || row.myStatus === 'DECLINED') {
       void this.router.navigate(['/vendor-rfqs', row.id, 'acknowledge']);
     } else {

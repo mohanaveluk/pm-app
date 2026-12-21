@@ -16,10 +16,19 @@ export function vendorDocumentIssues(docs: RfqDocument[]): string[] {
   return docs.flatMap((d, i) => (d.documentName.trim() ? [] : [`Vendor Documents: enter a title for document ${i + 1}${d.fileName ? ` (${d.fileName})` : ''}.`]));
 }
 
+/** A technical-document entry added with Add Document whose file is not chosen yet. */
+interface PendingEntry { uid: number; description: string; uploading: boolean }
+
 /**
- * Vendor Documents (RFQ-DOC-001): the vendor uploads any number of documents and
- * types a title for each. Every document is its own entry (title, file, upload
- * date); adding one never replaces another. The buyer sees the list read-only.
+ * A vendor's own documents on its quotation, kept apart from the buyer's RFQ
+ * documents. Every document is its own entry; adding one never replaces another.
+ * The buyer sees the list read-only.
+ *
+ * - `kind="documents"` (Vendor Documents): files are picked with Add Document and
+ *   each needs a typed title.
+ * - `kind="technical"` (Vendor Technical Documents): Add Document opens an entry
+ *   with an optional short description and its own upload control.
+ *
  * `rowFilter` limits the rows shown to part of the list (the rest is kept as is).
  */
 @Component({
@@ -34,6 +43,7 @@ export class RfqVendorDocumentsComponent {
   private readonly snack = inject(MatSnackBar);
 
   readonly documents = model<RfqDocument[]>([]);
+  readonly kind = input<'documents' | 'technical'>('documents');
   readonly editable = input(false);
   /** Show the missing-title errors (after a save attempt). */
   readonly attempted = input(false);
@@ -41,6 +51,9 @@ export class RfqVendorDocumentsComponent {
   readonly emptyText = input('No documents uploaded yet.');
 
   protected readonly uploading = signal(0);
+  protected readonly pending = signal<PendingEntry[]>([]);
+  private nextUid = 1;
+  protected readonly technical = computed(() => this.kind() === 'technical');
   protected readonly rows = computed(() => this.documents()
     .map((doc, index) => ({ doc, index }))
     .filter((r) => this.rowFilter()(r.doc)));
@@ -50,13 +63,21 @@ export class RfqVendorDocumentsComponent {
     this.documents.update((list) => list.map((d, i) => (i === index ? { ...d, documentName: value } : d)));
   }
 
+  protected setDescription(index: number, value: string): void {
+    // The name follows the description (the file name when there is none).
+    this.documents.update((list) => list.map((d, i) => (i === index
+      ? { ...d, shortDescription: value, documentName: value.trim() || d.fileName || 'Technical document' } : d)));
+  }
+
   protected remove(index: number): void {
     this.documents.update((list) => list.filter((_, i) => i !== index));
   }
 
   protected missing(doc: RfqDocument): boolean {
-    return this.attempted() && !doc.documentName.trim();
+    return !this.technical() && this.attempted() && !doc.documentName.trim();
   }
+
+  // ── Vendor Documents: pick files, then type their titles ──
 
   /** Each file becomes a new entry with an empty title for the vendor to fill. */
   protected async onFiles(event: Event): Promise<void> {
@@ -66,17 +87,57 @@ export class RfqVendorDocumentsComponent {
     for (const file of files) {
       this.uploading.update((n) => n + 1);
       try {
-        const url = (await lastValueFrom(this.service.uploadDocument(file))).url;
-        this.documents.update((list) => [...list, {
-          section: 'VENDOR_QUALIFICATION', documentName: '', documentUrl: url, fileName: file.name,
-          mimeType: file.type || null, fileSizeBytes: file.size, sourceRequisitionId: null, sourceDocumentId: null,
-          sourceMrNumber: null, vendorDocumentId: null,
-        }]);
-      } catch {
-        this.snack.open(`Unable to upload ${file.name}.`, 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
+        const doc = await this.upload(file, '');
+        if (doc) this.documents.update((list) => [...list, doc]);
       } finally {
         this.uploading.update((n) => n - 1);
       }
+    }
+  }
+
+  // ── Technical documents: an entry (optional description + its own upload) per document ──
+
+  protected addEntry(): void {
+    this.pending.update((list) => [...list, { uid: this.nextUid++, description: '', uploading: false }]);
+  }
+
+  protected setPendingDescription(uid: number, value: string): void {
+    this.pending.update((list) => list.map((p) => (p.uid === uid ? { ...p, description: value } : p)));
+  }
+
+  protected dropEntry(uid: number): void {
+    this.pending.update((list) => list.filter((p) => p.uid !== uid));
+  }
+
+  /** The chosen file is uploaded and the entry becomes a document (keeping its description). */
+  protected async onEntryFile(entry: PendingEntry, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.pending.update((list) => list.map((p) => (p.uid === entry.uid ? { ...p, uploading: true } : p)));
+    const description = this.pending().find((p) => p.uid === entry.uid)?.description.trim() ?? '';
+    const doc = await this.upload(file, description || file.name, description || null);
+    if (doc) {
+      this.documents.update((list) => [...list, doc]);
+      this.dropEntry(entry.uid);
+    } else {
+      this.pending.update((list) => list.map((p) => (p.uid === entry.uid ? { ...p, uploading: false } : p)));
+    }
+  }
+
+  private async upload(file: File, documentName: string, shortDescription: string | null = null): Promise<RfqDocument | null> {
+    try {
+      const url = (await lastValueFrom(this.service.uploadDocument(file))).url;
+      this.snack.open(`${file.name} uploaded — save or submit to keep it.`, 'OK', { duration: 3000 });
+      return {
+        section: this.technical() ? 'VENDOR_TECHNICAL' : 'VENDOR_QUALIFICATION', documentName, documentUrl: url, fileName: file.name,
+        mimeType: file.type || null, fileSizeBytes: file.size, sourceRequisitionId: null, sourceDocumentId: null,
+        sourceMrNumber: null, vendorDocumentId: null, ...(this.technical() ? { shortDescription } : {}),
+      };
+    } catch {
+      this.snack.open(`Unable to upload ${file.name}.`, 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
+      return null;
     }
   }
 }

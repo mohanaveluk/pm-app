@@ -26,7 +26,7 @@ export type RfqDeviationCategory = 'TECHNICAL' | 'COMMERCIAL';
 export type RfqNdaScope = 'TECHNICAL' | 'COMMERCIAL' | 'TECHNICAL_AND_COMMERCIAL' | 'BUDGETARY';
 export type RfqDocumentSection =
   | 'TERMS_AND_CONDITIONS' | 'NON_DISCLOSURE_AGREEMENT' | 'INSTRUCTIONS_TO_BIDDERS' | 'SCOPE_ASSOCIATED'
-  | 'TECHNICAL_SPECIFICATION' | 'DRAWING_DATASHEET' | 'MATERIAL_LIST' | 'VENDOR_QUALIFICATION' | 'ACKNOWLEDGEMENT';
+  | 'TECHNICAL_SPECIFICATION' | 'DRAWING_DATASHEET' | 'MATERIAL_LIST' | 'VENDOR_QUALIFICATION' | 'ACKNOWLEDGEMENT' | 'VENDOR_TECHNICAL';
 export type RfqViewer = 'BUYER' | 'VENDOR' | 'READER';
 export type RfqSortField = 'rfqNumber' | 'issueDate' | 'bidClosingDate' | 'status' | 'createdAt' | 'updatedAt';
 
@@ -35,7 +35,7 @@ export const RFQ_STATUS_LABELS: Record<RfqStatus, string> = {
   ISSUED: 'Issued',
   ACKNOWLEDGED: 'Acknowledged',
   DECLINED: 'Declined',
-  QUOTED: 'Response Submitted',
+  QUOTED: 'Quotation Submitted',
   COMPLETED: 'Completed',
   APPROVED: 'Approved',
   CANCELLED: 'Cancelled',
@@ -44,10 +44,10 @@ export const RFQ_STATUS_LABELS: Record<RfqStatus, string> = {
 
 export const RFQ_STATUS_HINTS: Record<RfqStatus, string> = {
   DRAFT: 'Being prepared by the buyer — not yet sent to the vendors',
-  ISSUED: 'Sent to the vendors — they acknowledge and respond',
-  ACKNOWLEDGED: 'The vendor will participate and quote — its response is in progress',
+  ISSUED: 'Sent to the vendors — they acknowledge and submit their quotations',
+  ACKNOWLEDGED: 'The vendor will participate and quote — its quotation is in progress',
   DECLINED: 'The vendor will not participate or quote',
-  QUOTED: 'The vendor has submitted its response',
+  QUOTED: 'The vendor has submitted its quotation',
   COMPLETED: 'Evaluation completed',
   APPROVED: 'Approved — no further changes',
   CANCELLED: 'Cancelled — its quantities are open again for another RFQ',
@@ -59,7 +59,7 @@ export const RFQ_VENDOR_STATUS_LABELS: Record<RfqVendorStatus, string> = {
   ISSUED: 'Awaiting acknowledgement',
   ACKNOWLEDGED: 'Acknowledged',
   DECLINED: 'Declined',
-  RESPONDED: 'Response submitted',
+  RESPONDED: 'Quotation submitted',
 };
 
 export const RFQ_EMAIL_STATUS_LABELS: Record<RfqEmailStatus, string> = {
@@ -89,8 +89,8 @@ export interface RfqRequisitionRef {
 export const RFQ_NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 \-_/.]{0,49}$/;
 
 /** Tooltip of the buyer's "Additional Qualification Documents" field. */
-export const RFQ_ADDITIONAL_QUALIFICATION_HINT = 'Specify any additional qualification documents that vendors must submit along with their RFQ response. '
-  + 'These requirements will be communicated to all selected vendors. Vendors should upload the requested documents as part of their response.';
+export const RFQ_ADDITIONAL_QUALIFICATION_HINT = 'Specify any additional qualification documents that vendors must submit along with their quotation. '
+  + 'These requirements will be communicated to all selected vendors. Vendors should upload the requested documents as part of their quotation.';
 
 /** Where a price-schedule line came from. */
 export type RfqItemSource = 'MATERIAL_REQUISITION' | 'MATERIAL_MASTER' | 'PURCHASE_ORDER' | 'FILE_UPLOAD';
@@ -174,6 +174,8 @@ export interface RfqDocument {
   rfqVendorId?: string | null;
   uploadedBy?: string | null;
   uploadedAt?: string | null;
+  /** Optional short description (the vendor's technical documents). */
+  shortDescription?: string | null;
 }
 
 export interface RfqOtherCharge {
@@ -298,13 +300,22 @@ export interface RfqVendorResponse extends RfqVendorEntry {
   qualificationDocuments: RfqDocument[];
   /** Commercial Terms the vendor entered; null while a sealed bid is unopened. */
   commercialTerms?: RfqVendorCommercialTerms | null;
+  /** Additional Terms the vendor added, in order (empty while a sealed bid is unopened). */
+  additionalTerms?: RfqAdditionalTerm[];
+  /** Vendor Technical Documents (section VENDOR_TECHNICAL). */
+  technicalDocuments?: RfqDocument[];
 }
+
+export interface RfqAdditionalTerm { label: string; terms: string }
+export const RFQ_MAX_ADDITIONAL_TERMS = 100;
 
 export interface RfqPermissions {
   viewer: RfqViewer;
   canEditBuyer: boolean;
   canEditCompliance: boolean;
   canEditVendor: boolean;
+  /** Why the vendor can no longer submit or change its quotation (bid closing / bid opening). */
+  quotationLock?: string | null;
   canAcknowledge: boolean;
   canIssue: boolean;
   canCreateRevision: boolean;
@@ -664,6 +675,7 @@ export interface RfqDocumentRequest {
   sourceRequisitionId?: string | null;
   sourceDocumentId?: string | null;
   vendorDocumentId?: string | null;
+  shortDescription?: string | null;
 }
 
 export interface RfqSaveRequest extends Partial<RfqTextFields> {
@@ -703,6 +715,8 @@ export interface RfqVendorResponseRequest {
   }>;
   qualificationDocuments?: RfqDocumentRequest[];
   commercialTerms?: RfqVendorCommercialTerms;
+  additionalTerms?: RfqAdditionalTerm[];
+  technicalDocuments?: RfqDocumentRequest[];
   submit?: boolean;
 }
 
@@ -717,6 +731,8 @@ export interface RfqQueryParams {
   groupBy?: RfqGroupBy;
   /** Vendor list: only RFQs where my own status is this. */
   vendorStatus?: RfqVendorStatus;
+  /** Vendor list: only acknowledged RFQs (quotation due or submitted) — "Submit for Quotation". */
+  acknowledgedOnly?: boolean;
 }
 
 // ── Tab field metadata ─────────────────────────────────────────────
@@ -814,6 +830,7 @@ export const DOCUMENT_SECTION_LABELS: Record<RfqDocumentSection, string> = {
   DRAWING_DATASHEET: 'Drawings & Datasheets',
   MATERIAL_LIST: 'Material List',
   VENDOR_QUALIFICATION: 'Vendor Documents',
+  VENDOR_TECHNICAL: 'Vendor Technical Documents',
   ACKNOWLEDGEMENT: 'Acknowledgement Documents',
 };
 

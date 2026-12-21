@@ -15,7 +15,7 @@
       <div class="rw-header__main">
         <button mat-icon-button matTooltip="My RFQs" aria-label="Back to my RFQs" (click)="backToList()"><mat-icon>arrow_back</mat-icon></button>
         <div>
-          <div class="rw-eyebrow">Request for Quotation — your response</div>
+          <div class="rw-eyebrow">Request for Quotation — your quotation</div>
           <h1 class="rw-title">
             <span class="rw-code">{{ r.rfqNumber }}</span>
             <span class="rw-rev">Rev {{ r.revisionNo }}</span>
@@ -34,7 +34,7 @@
           <mat-chip [class]="statusClass(r.status)" [matTooltip]="statusHint(r.status)">{{ statusText(r.status) }}</mat-chip>
         }
         @if (canDownload(r.status)) {
-          <button mat-stroked-button (click)="downloadPdf()" [disabled]="downloading()" matTooltip="Download the RFQ and your response as a PDF">
+          <button mat-stroked-button (click)="downloadPdf()" [disabled]="downloading()" matTooltip="Download the RFQ and your quotation as a PDF">
             @if (downloading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>picture_as_pdf</mat-icon> }
             Download PDF
           </button>
@@ -45,19 +45,21 @@
     @if (r.status === 'SUPERSEDED') {
       <div class="rw-note rw-note--old">
         <mat-icon>history</mat-icon>
-        <span class="vr-grow">A newer revision of this RFQ has been issued — Rev {{ r.revisionNo }} and your response to it are read-only. Respond to the latest revision from your RFQ list.</span>
+        <span class="vr-grow">A newer revision of this RFQ has been issued — Rev {{ r.revisionNo }} and your quotation for it are read-only. Submit your quotation on the latest revision from your RFQ list.</span>
         <button mat-stroked-button (click)="backToList()">My RFQs</button>
       </div>
     } @else if (myStatus() === 'ISSUED' && r.status === 'ISSUED') {
       <div class="rw-note">
         <mat-icon>task_alt</mat-icon>
-        <span class="vr-grow">Acknowledge this RFQ first — then you can prepare and submit your response.</span>
+        <span class="vr-grow">Acknowledge this RFQ first — then you can prepare and submit your quotation.</span>
         <button mat-flat-button color="primary" (click)="acknowledge()">Acknowledge RFQ</button>
       </div>
     } @else if (myStatus() === 'DECLINED') {
       <div class="rw-note rw-note--old"><mat-icon>block</mat-icon> You declined this RFQ — it is shown read-only.</div>
+    } @else if (r.permissions?.quotationLock; as lock) {
+      <div class="rw-note rw-note--old"><mat-icon>lock_clock</mat-icon> {{ lock }}</div>
     } @else if (!edit) {
-      <div class="rw-note"><mat-icon>lock</mat-icon> This RFQ is {{ statusText(r.status).toLowerCase() }} — your response is shown read-only.</div>
+      <div class="rw-note"><mat-icon>lock</mat-icon> This RFQ is {{ statusText(r.status).toLowerCase() }} — your quotation is shown read-only.</div>
     } @else {
       <div class="rw-note"><mat-icon>edit_note</mat-icon> You can edit the tabs marked with a pencil. Everything else is the buyer's RFQ package (read-only).</div>
     }
@@ -168,7 +170,7 @@
             </div>
           }
           <p class="rw-muted rw-small">
-            {{ edit ? 'Enter your commercial terms and any remarks. They are part of your response.' : 'Your commercial terms.' }}
+            {{ edit ? 'Enter your commercial terms and any remarks. They are part of your quotation.' : 'Your commercial terms.' }}
           </p>
           <div class="vr-fields">
             @for (f of commercialFields; track f.key) {
@@ -186,6 +188,57 @@
               }
             }
           </div>
+
+          <!-- Additional Terms: Sr. No. follows the row position; at most 100. -->
+          <h4 class="rw-subtitle vr-master-title"><mat-icon>playlist_add</mat-icon> Additional Terms</h4>
+          @if (additionalTerms().length) {
+            <div class="rg-scroll">
+              <table class="pl-grid-table rg-table vr-terms" aria-label="Additional terms">
+                <thead><tr><th class="rg-sr">Sr. No.</th><th>Title</th><th>Terms</th>@if (edit) { <th class="vr-actions">Action</th> }</tr></thead>
+                <tbody>
+                  @for (t of additionalTerms(); track t.uid; let i = $index) {
+                    <tr>
+                      <td class="rg-sr">{{ i + 1 }}</td>
+                      @if (edit) {
+                        <td>
+                          <input class="rg-input" [class.rg-input--error]="termMissing(t.label)" maxlength="200" [value]="t.label" placeholder="e.g. Delivery Terms"
+                            (input)="setAdditionalTerm(t.uid, { label: $any($event.target).value })" [attr.aria-label]="'term title' + (i + 1)" />
+                          @if (termMissing(t.label)) { <div class="rg-error">Required</div> }
+                        </td>
+                        <td>
+                          <textarea class="rg-input" rows="2" [class.rg-input--error]="termMissing(t.terms)" maxlength="10000" [value]="t.terms"
+                            placeholder="e.g. Delivery shall be completed within 30 days." (input)="setAdditionalTerm(t.uid, { terms: $any($event.target).value })"
+                            [attr.aria-label]="'Actual terms ' + (i + 1)"></textarea>
+                          @if (termMissing(t.terms)) { <div class="rg-error">Required</div> }
+                        </td>
+                        <td class="vr-actions">
+                          <button mat-icon-button type="button" matTooltip="Delete" (click)="removeAdditionalTerm(t.uid)"
+                            [attr.aria-label]="'Delete additional term ' + (i + 1)"><mat-icon>delete_outline</mat-icon></button>
+                        </td>
+                      } @else {
+                        <td>{{ t.label }}</td>
+                        <td class="rg-pre">{{ t.terms }}</td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="rw-empty"><mat-icon>notes</mat-icon> {{ edit ? 'No additional terms — use Add Terms to add one.' : 'No additional terms.' }}</div>
+          }
+          @if (edit) {
+            <div class="vr-terms-add">
+              <button mat-stroked-button color="primary" type="button" (click)="addAdditionalTerm()" [disabled]="additionalTerms().length >= maxAdditionalTerms">
+                <mat-icon>add</mat-icon> Add Terms
+              </button>
+              @if (additionalTerms().length >= maxAdditionalTerms) {
+                <span class="vr-err">You can add a maximum of 100 additional terms.</span>
+              } @else {
+                <span class="rw-muted rw-small">{{ additionalTerms().length }} of {{ maxAdditionalTerms }}</span>
+              }
+            </div>
+          }
         </section>
       </mat-tab>
 
@@ -460,7 +513,7 @@
             [emptyText]="edit ? 'No documents yet — use Add Document.' : 'No documents uploaded.'" />
 
           <h4 class="rw-subtitle vr-master-title"><mat-icon>verified_user</mat-icon> Your Vendor Master documents</h4>
-          <p class="rw-muted rw-small">All your active Vendor Master documents are included in your response automatically. Upload an updated version for this RFQ if one has changed.</p>
+          <p class="rw-muted rw-small">All your active Vendor Master documents are included in your quotation automatically. Upload an updated version for this RFQ if one has changed.</p>
           @if (!masterRows().length) {
             <div class="rw-empty"><mat-icon>folder_off</mat-icon> You have no active documents in the Vendor Master.</div>
           } @else {
@@ -468,7 +521,7 @@
               <table class="pl-grid-table rg-table rw-vdocs" aria-label="Vendor Master documents">
                 <thead>
                   <tr>
-                    <th class="rg-sr">#</th><th>Document Type</th><th>File</th><th>Expiry Date</th><th>In this response</th>
+                    <th class="rg-sr">#</th><th>Document Type</th><th>File</th><th>Expiry Date</th><th>In this quotation</th>
                     @if (edit) { <th class="vr-actions">Updated version</th> }
                   </tr>
                 </thead>
@@ -507,6 +560,17 @@
             </div>
           }
 
+        </section>
+      </mat-tab>
+
+      <!-- 8b. Vendor Technical Documents (vendor) -->
+      <mat-tab>
+        <ng-template mat-tab-label>@if (edit) { <mat-icon class="vr-tab-edit">edit</mat-icon> } Vendor Technical Documents</ng-template>
+        <section class="rw-section">
+          <h4 class="rw-subtitle"><mat-icon>engineering</mat-icon> Vendor Technical Documents</h4>
+          <p class="rw-muted rw-small">Upload the technical documents of your quotation — specifications, drawings, data sheets. A short description is optional.</p>
+          <app-rfq-vendor-documents kind="technical" [(documents)]="technicalDocuments" [editable]="edit"
+            [emptyText]="edit ? 'No technical documents yet — use Add Document.' : 'No technical documents uploaded.'" />
         </section>
       </mat-tab>
 
@@ -650,7 +714,7 @@
                 <ul>@for (b of submitIssues(); track b) { <li>{{ b }}</li> }</ul>
               </div>
             } @else {
-              <div class="rw-ready"><mat-icon>check_circle</mat-icon> Ready to submit — the buyer will be emailed that your response is in.</div>
+              <div class="rw-ready"><mat-icon>check_circle</mat-icon> Ready to submit — the buyer will be emailed that your quotation is in.</div>
             }
           }
         </section>
@@ -671,7 +735,7 @@
         <button mat-stroked-button type="button" (click)="save(false)" [disabled]="saving()"><mat-icon>save</mat-icon> Save Draft</button>
         <button mat-raised-button color="primary" type="button" (click)="save(true)" [disabled]="saving()">
           @if (saving()) { <mat-spinner diameter="18" /> } @else { <mat-icon>send</mat-icon> }
-          {{ r.status === 'QUOTED' ? 'Submit Updated Response' : 'Submit Response' }}
+          {{ myStatus() === 'RESPONDED' ? 'Submit Updated Quotation' : 'Submit Quotation' }}
         </button>
       }
     </footer>
