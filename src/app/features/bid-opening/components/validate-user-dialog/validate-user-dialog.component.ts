@@ -67,7 +67,7 @@ type Step = 'send' | 'verify';
     .vud-steps li::before { content: counter(s) '. '; }
     .vud-steps li.is-active { background: var(--accent-soft, #e3f2fd); color: var(--accent-strong, #0d47a1); font-weight: 600; }
     .vud-steps li.is-done { color: var(--success, #2e7d32); }
-    .vud-field { width: 100%; }
+    .vud-field { width: 100%; margin-top: 16px;}
     .vud-error { display: flex; align-items: center; gap: 6px; color: var(--error, #c62828); margin: 8px 0 0; }
   `],
 })
