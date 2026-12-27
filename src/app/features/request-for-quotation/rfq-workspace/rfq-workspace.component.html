@@ -486,7 +486,7 @@
             <mat-slide-toggle [checked]="showVendorColumns()" (change)="showVendorColumns.set($event.checked)" [disabled]="!responses().length">
               Show vendor columns
             </mat-slide-toggle>
-            <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Bid / Not to Bid, unit price, totals, exchange rate, delivery and remarks are filled by each vendor. Choose the vendor to compare.' }" />
+            <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Bid / No Bid, unit price, totals, exchange rate, delivery and remarks are filled by each vendor. Choose the vendor to compare.' }" />
             <span class="rw-spacer"></span>
             @if (buyer && materialSource() === 'MATERIAL_MASTER') {
               <button mat-stroked-button color="primary" type="button" (click)="addFromMaterialMaster()" matTooltip="Search the Material Master and pick one or more materials (no requisition)">
@@ -589,7 +589,7 @@
                       <td class="rw-vcol">
                         @switch (quote?.bidStatus) {
                           @case ('BID') { <span class="rg-yes">Bid</span> }
-                          @case ('NOT_TO_BID') { <span class="rg-no">Not to Bid</span> }
+                          @case ('NOT_TO_BID') { <span class="rg-no">No Bid</span> }
                           @default { <span class="rg-awaiting">—</span> }
                         }
                       </td>
@@ -609,7 +609,7 @@
               @if (cols && selectedResponse(); as s) {
                 <tfoot>
                   <tr class="rw-total">
-                    <td [attr.colspan]="buyer ? (mrMode ? 12 : 11) : 7" class="rg-num">Bid lines total ({{ s.bidCount }} bid · {{ s.notToBidCount }} not to bid)</td>
+                    <td [attr.colspan]="buyer ? (mrMode ? 12 : 11) : 7" class="rg-num">Bid lines total ({{ s.bidCount }} bid · {{ s.notToBidCount }} no bid)</td>
                     <td class="rw-vcol"></td><td class="rw-vcol"></td>
                     <td class="rw-vcol rg-num"><strong>{{ s.quotedTotal != null ? (s.quotedTotal | number: '1.2-4') : '—' }} {{ s.quotedCurrency || '' }}</strong></td>
                     <td class="rw-vcol"></td>

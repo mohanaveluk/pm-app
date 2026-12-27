@@ -55,7 +55,7 @@
     <section class="sd-section">
       <h3 class="sd-h3"><mat-icon>visibility</mat-icon> What they will receive</h3>
       <dl class="sd-facts">
-        <div><dt>Lines bid</dt><dd>{{ r.bidCount }} of {{ data.rfq.items.length }}@if (r.notToBidCount) { · {{ r.notToBidCount }} not to bid }</dd></div>
+        <div><dt>Lines bid</dt><dd>{{ r.bidCount }} of {{ data.rfq.items.length }}@if (r.notToBidCount) { · {{ r.notToBidCount }} no bid }</dd></div>
         <div><dt>Compliance</dt><dd>{{ compliance().compliant }} compliant · {{ compliance().nonCompliant.length }} not</dd></div>
         <div><dt>Deviations</dt><dd>{{ technical().length }} technical · {{ commercial().length }} commercial</dd></div>
         @if (prices) {
@@ -80,7 +80,7 @@
                 <td>
                   @switch (l.quote?.bidStatus) {
                     @case ('BID') { <span class="rg-yes">Bid</span> }
-                    @case ('NOT_TO_BID') { <span class="rg-no">Not to Bid</span> }
+                    @case ('NOT_TO_BID') { <span class="rg-no"></span> }
                     @default { <span class="rg-awaiting">—</span> }
                   }
                 </td>

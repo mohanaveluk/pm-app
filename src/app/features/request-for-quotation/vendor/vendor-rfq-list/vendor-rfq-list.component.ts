@@ -49,7 +49,7 @@ const COLUMNS = ['rfqNumber', 'subject', 'customer', 'bidClosingDate', 'items', 
 export class VendorRfqListComponent {
   private readonly service = inject(RfqService);
   private readonly router = inject(Router);
-  /** 'submit' = "Submit for Quotation": acknowledged RFQs only, opened on the Commercial Terms tab. */
+  /** 'submit' = "Submit Quotation": acknowledged RFQs only, opened on the Commercial Terms tab. */
   protected readonly submitMode = inject(ActivatedRoute).snapshot.data['vendorListMode'] === 'submit';
   private readonly access = inject(VendorRfqAccessService);
   private readonly destroyRef = inject(DestroyRef);

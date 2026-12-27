@@ -73,7 +73,7 @@ const humanize = (v: string) => v.toLowerCase().replace(/_/g, ' ').replace(/\b\w
 /**
  * The vendor's view of an RFQ revision and its own response (external users).
  * The buyer's package is read-only. The vendor edits only its own response —
- * Price Schedule (Bid / Not to Bid per line), Vendor Qualification (every
+ * Price Schedule (Bid / No Bid per line), Vendor Qualification (every
  * Vendor Master document is included automatically), Checklist, Compliance
  * answers and Technical / Commercial Deviations — and submits it, which emails
  * the buyer. It can revise the response until the revision is closed or a
@@ -168,7 +168,7 @@ export class RfqVendorResponseComponent implements OnInit {
     return { ...r, total, usd };
   }));
 
-  /** Totals of the lines bid for (Not to Bid lines are left out). */
+  /** Totals of the lines bid for (No Bid lines are left out). */
   protected readonly totals = computed(() => {
     const rows = this.priceRows().filter((r) => r.bidStatus === 'BID');
     const items = rows.reduce((s, r) => s + (r.total ?? 0), 0);
@@ -218,7 +218,7 @@ export class RfqVendorResponseComponent implements OnInit {
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
-    // "Submit for Quotation" opens on the vendor's own part (Commercial Terms); other tabs stay one click away.
+    // "Submit Quotation" opens on the vendor's own part (Commercial Terms); other tabs stay one click away.
     const initial = this.route.snapshot.data['initialTab'] as keyof typeof VENDOR_TABS | undefined;
     if (initial && initial in VENDOR_TABS) this.tabIndex.set(VENDOR_TABS[initial]);
     if (id) void this.load(id);
@@ -253,7 +253,7 @@ export class RfqVendorResponseComponent implements OnInit {
     const own = rfq.responses[0] ?? null;
     this.own.set(own);
     const quotes = new Map((own?.quotes ?? []).map((q) => [q.rfqItemId, q]));
-    // A line the vendor has not decided on starts as Bid (they switch the ones they skip to Not to Bid).
+    // A line the vendor has not decided on starts as Bid (they switch the ones they skip to No Bid).
     // Only while they can edit: a read-only response shows what was actually sent.
     const defaultBid: RfqBidStatus | null = rfq.permissions?.canEditVendor ? 'BID' : null;
     this.prices.set(rfq.items.slice().sort((a, b) => a.lineNumber - b.lineNumber).map((i) => {
@@ -320,7 +320,7 @@ export class RfqVendorResponseComponent implements OnInit {
     this.prices.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
-  /** Bid or Not to Bid; Not to Bid clears the price (it needs none). */
+  /** Bid or No Bid clears the price (it needs none). */
   protected setBid(id: string, bidStatus: RfqBidStatus): void {
     this.setPrice(id, bidStatus === 'NOT_TO_BID'
       ? { bidStatus, unitPrice: null, exchangeRate: null, deliveryDuration: null }
@@ -392,7 +392,7 @@ export class RfqVendorResponseComponent implements OnInit {
     const out: string[] = [];
     if (submit) {
       const undecided = this.prices().filter((r) => !r.bidStatus).length;
-      if (undecided) out.push(`Price Schedule: choose Bid or Not to Bid for ${undecided} line${undecided === 1 ? '' : 's'}.`);
+      if (undecided) out.push(`Price Schedule: choose Bid or No Bid for ${undecided} line${undecided === 1 ? '' : 's'}.`);
       const bids = this.prices().filter((r) => r.bidStatus === 'BID');
       if (!bids.length && !undecided) out.push('Price Schedule: bid for at least one line — or decline the RFQ.');
       if (!this.priceFree()) {
@@ -504,7 +504,7 @@ export class RfqVendorResponseComponent implements OnInit {
 
   protected next(): void { this.tabIndex.update((i) => Math.min(i + 1, this.tabCount - 1)); }
   protected previous(): void { this.tabIndex.update((i) => Math.max(i - 1, 0)); }
-  /** Back to the list this RFQ was opened from (Requests for Quotation or Submit for Quotation). */
+  /** Back to the list this RFQ was opened from (Requests for Quotation or Submit Quotation). */
   protected backToList(): void { void this.router.navigate([this.route.snapshot.data['backTo'] ?? '/vendor-rfqs']); }
   protected acknowledge(): void {
     const r = this.rfq();

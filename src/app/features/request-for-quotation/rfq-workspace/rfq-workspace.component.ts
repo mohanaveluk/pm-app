@@ -665,7 +665,11 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   /** Choosing a type: a sealed bid keeps to the priced types (every material source works with every type). */
   protected async onRfqType(type: RfqNdaScope, group: MatRadioGroup): Promise<void> {
     const h = this.header();
-    if (!h.sealedBid || this.sealedAllowed(type)) { this.patch({ ndaScope: type }); return; }
+    if (!h.sealedBid || this.sealedAllowed(type)) {
+      this.patch({ ndaScope: type });
+      if (!h.sealedBid) await this.suggestSealedBid(type, h.ndaScope);
+      return;
+    }
     const ok = await this.confirm({
       title: 'Turn off Sealed Bid?', icon: 'lock_open', color: 'primary', confirmText: 'Turn off Sealed Bid', cancelText: 'Keep current type',
       message: `${this.sealedBidRule} Choosing ${RFQ_NDA_LABELS[type]} turns Sealed Bid off for this RFQ.`,
@@ -673,6 +677,21 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     if (ok) this.patch({ ndaScope: type, sealedBid: false });
     else group.value = h.ndaScope;
   }
+  /**
+   * A priced RFQ (Commercial / Technical and Commercial) that is not sealed: suggest a sealed bid.
+   * Only a suggestion — No keeps a regular RFQ. Asked once per switch to a priced type
+   * (moving between the two priced types does not ask again).
+   */
+  private async suggestSealedBid(type: RfqNdaScope, previous: RfqNdaScope | null): Promise<void> {
+    if (type !== 'COMMERCIAL' && type !== 'TECHNICAL_AND_COMMERCIAL') return;
+    if (previous === 'COMMERCIAL' || previous === 'TECHNICAL_AND_COMMERCIAL') return;
+    const yes = await this.confirm({
+      title: 'Make this a sealed bid?', icon: 'lock', color: 'primary', confirmText: 'Yes, sealed bid', cancelText: 'No, keep regular RFQ',
+      message: `${RFQ_NDA_LABELS[type]} RFQs are usually sealed: vendors' prices stay hidden until the authorized users open the bids together. Would you like to make this a sealed bid?`,
+    });
+    if (yes && !this.header().sealedBid) this.patch({ sealedBid: true });
+  }
+
   protected text(key: RfqTextField): string { return this.header()[key] ?? ''; }
   protected setText(key: RfqTextField, value: string): void { this.patch({ [key]: value } as Partial<HeaderState>); }
   protected onBidClosing(date: Date | null): void { this.patch({ bidClosingDate: toIsoDay(date) }); }
