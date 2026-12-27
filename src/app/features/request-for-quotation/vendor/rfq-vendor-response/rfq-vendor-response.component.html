@@ -269,19 +269,19 @@
             @if (edit) {
               <span class="vr-allbid">All lines:
                 <button mat-button type="button" (click)="setAllBid('BID')">Bid</button>
-                <button mat-button type="button" (click)="setAllBid('NOT_TO_BID')">Not to Bid</button>
+                <button mat-button type="button" (click)="setAllBid('NOT_TO_BID')">No Bid</button>
               </span>
             }
             <span class="rw-spacer"></span>
-            <span class="rw-pill rw-pill--info">{{ progress().bid }} bid · {{ progress().notToBid }} not to bid · {{ progress().items - progress().decided }} to decide</span>
+            <span class="rw-pill rw-pill--info">{{ progress().bid }} bid · {{ progress().notToBid }} no bid · {{ progress().items - progress().decided }} to decide</span>
           </div>
           <p class="rw-muted rw-small vr-bidnote">
             <mat-icon>info_outline</mat-icon>
-            Bid only for the materials you can supply. Mark the others <strong>Not to Bid</strong> — they need no price and are left out of your totals.
+            Bid only for the materials you can supply. Mark the others <strong>No Bid</strong> — they need no price and are left out of your totals.
             A unit price of 0 means you offer that material free of charge, not that you do not bid.
           </p>
           @if (priceFree()) {
-            <p class="rw-muted rw-small vr-bidnote"><mat-icon>lock</mat-icon> <span><strong>Technical RFQ</strong> — pricing is not allowed. Choose Bid or Not to Bid per line and give delivery and remarks only.</span></p>
+            <p class="rw-muted rw-small vr-bidnote"><mat-icon>lock</mat-icon> <span><strong>Technical RFQ</strong> — pricing is not allowed. Choose Bid or No Bid per line and give delivery and remarks only.</span></p>
           }
 
           <div class="rg-scroll">
@@ -316,12 +316,12 @@
                         <mat-button-toggle-group class="vr-bid" [value]="row.bidStatus" (change)="setBid(row.id, $event.value)"
                           [class.vr-bid--error]="attempted() && submitAttempted() && !row.bidStatus" [attr.aria-label]="'Bid line ' + (i + 1)" hideSingleSelectionIndicator>
                           <mat-button-toggle value="BID">Bid</mat-button-toggle>
-                          <mat-button-toggle value="NOT_TO_BID">Not to Bid</mat-button-toggle>
+                          <mat-button-toggle value="NOT_TO_BID">No Bid</mat-button-toggle>
                         </mat-button-toggle-group>
                       } @else {
                         @switch (row.bidStatus) {
                           @case ('BID') { <span class="rg-yes">Bid</span> }
-                          @case ('NOT_TO_BID') { <span class="rg-no">Not to Bid</span> }
+                          @case ('NOT_TO_BID') { <span class="rg-no">No Bid</span> }
                           @default { <span class="rg-awaiting">—</span> }
                         }
                       }
@@ -696,7 +696,7 @@
           @let p = progress();
           <dl class="rw-facts">
             @if (!priceFree()) { <div><dt>Quoted currency</dt><dd>{{ quotedCurrency() || '—' }}</dd></div> }
-            <div><dt>Lines</dt><dd>{{ p.bid }} bid · {{ p.notToBid }} not to bid · {{ p.items - p.decided }} to decide</dd></div>
+            <div><dt>Lines</dt><dd>{{ p.bid }} bid · {{ p.notToBid }} bid · {{ p.notToBid }} no bid · {{ p.items - p.decided }} to decide</dd></div>
             @if (!priceFree()) {
               <div><dt>Quotation total (bid lines + charges)</dt><dd>{{ totals().grand | number: '1.2-4' }} {{ quotedCurrency() }}</dd></div>
               <div><dt>Total (USD)</dt><dd>{{ totals().usd | number: '1.2-4' }}</dd></div>

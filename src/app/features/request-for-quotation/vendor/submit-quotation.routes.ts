@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 
 /**
- * "Submit for Quotation" (vendor accounts), mounted at /submit-quotations: the
+ * "Submit Quotation" (vendor accounts), mounted at /submit-quotations: the
  * same list as Requests for Quotation, limited to the RFQs the vendor has
  * already acknowledged. An RFQ opens straight on the Commercial Terms tab —
  * where the vendor's own part starts; the other tabs stay one click away.

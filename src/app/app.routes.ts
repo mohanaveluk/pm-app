@@ -221,7 +221,7 @@ export const routes: Routes = [
         path: 'submit-quotations',
         loadChildren: () => import('./features/request-for-quotation/vendor/submit-quotation.routes').then(m => m.SUBMIT_QUOTATION_ROUTES),
         canActivate: [permissionGuard],
-        data: { breadcrumb: 'Submit for Quotation', title: 'Submit for Quotation', icon: 'edit_note', permission: PERMISSIONS.RFQ_RESPOND },
+        data: { breadcrumb: 'Submit Quotation', title: 'Submit Quotation', icon: 'edit_note', permission: PERMISSIONS.RFQ_RESPOND },
       },
       {
         path: 'rfqs',

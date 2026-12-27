@@ -8,7 +8,7 @@ Who may be an authorizer of a project is set up on **Bid Opening Authorizers** (
 | Rule | Where |
 |---|---|
 | **Sealed Bid only for Commercial or Technical and Commercial RFQs.** Create and update of a draft are refused (400, "Sealed Bid is allowed only for Commercial or Technical and Commercial RFQs."); issue is blocked while a sealed draft has another type. | `RfqService.assertSealedType`, `issueBlockers` |
-| **Technical RFQ: no pricing.** A vendor response with a unit price, exchange rate, quoted currency or other charge is refused (400, "Pricing is not allowed for a Technical RFQ."). Submit needs Bid / Not to Bid per line, not prices. | `RfqVendorResponseService.saveResponse` |
+| **Technical RFQ: no pricing.** A vendor response with a unit price, exchange rate, quoted currency or other charge is refused (400, "Pricing is not allowed for a Technical RFQ."). Submit needs Bid / No Bid per line, not prices. | `RfqVendorResponseService.saveResponse` |
 | **Sealed prices hidden** from every company user's RFQ view, PDF and shared response until the opening is released. Vendors always see their own response. Sharing a sealed response "with prices" is refused (409). | `RfqService.findOne` (`bidsSealed`, `withoutVendorPrices`), `RfqShareService.share` |
 | **Sealed responses are final once the bid closing day is over** (409 on save). | `RfqVendorResponseService.saveResponse` |
 | **Opening starts after the bid closing day** (bid closing date < today). | `biddingClosed()` |

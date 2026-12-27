@@ -731,7 +731,7 @@ export interface RfqQueryParams {
   groupBy?: RfqGroupBy;
   /** Vendor list: only RFQs where my own status is this. */
   vendorStatus?: RfqVendorStatus;
-  /** Vendor list: only acknowledged RFQs (quotation due or submitted) — "Submit for Quotation". */
+  /** Vendor list: only acknowledged RFQs (quotation due or submitted) — "Submit Quotation". */
   acknowledgedOnly?: boolean;
 }
 
