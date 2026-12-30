@@ -21,6 +21,7 @@
       @if (pw.locked) { <span class="bo-flag bo-flag--warn"><mat-icon>lock</mat-icon> Authorization locked until {{ pw.lockedUntil | date: 'shortTime' }}</span> }
     }
     <span class="upm-toolbar__spacer"></span>
+    <app-column-settings [settings]="columns" />
   </mat-toolbar>
 
   <div class="upm-filters">
@@ -87,6 +88,18 @@
             <th mat-header-cell *matHeaderCellDef mat-sort-header="bidClosingDate">Bid Closing</th>
             <td mat-cell *matCellDef="let r">{{ r.bidClosingDate ? (r.bidClosingDate | date: 'mediumDate') : '—' }}</td>
           </ng-container>
+          <ng-container matColumnDef="issuedAt">
+            <th mat-header-cell *matHeaderCellDef>Issued</th>
+            <td mat-cell *matCellDef="let r">{{ r.issuedAt ? (r.issuedAt | date: 'mediumDate') : '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="rfqStatus">
+            <th mat-header-cell *matHeaderCellDef>RFQ Status</th>
+            <td mat-cell *matCellDef="let r">{{ rfqStatusText(r.rfqStatus) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="openedAt">
+            <th mat-header-cell *matHeaderCellDef>Opened On</th>
+            <td mat-cell *matCellDef="let r">{{ r.openedAt ? (r.openedAt | date: 'medium') : '—' }}</td>
+          </ng-container>
           <ng-container matColumnDef="responses">
             <th mat-header-cell *matHeaderCellDef>Quotations</th>
             <td mat-cell *matCellDef="let r">{{ r.responseCount }} of {{ r.vendorCount }} vendors</td>
@@ -110,8 +123,8 @@
               </button>
             </td>
           </ng-container>
-          <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
-          <tr mat-row *matRowDef="let row; columns: columns" class="upm-row" (click)="open(row)"></tr>
+          <tr mat-header-row *matHeaderRowDef="columns.displayed(); sticky: true"></tr>
+          <tr mat-row *matRowDef="let row; columns: columns.displayed()" class="upm-row" (click)="open(row)"></tr>
         </table>
       </div>
 

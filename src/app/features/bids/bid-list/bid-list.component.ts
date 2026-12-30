@@ -17,8 +17,23 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { RFQ_NDA_LABELS, RfqNdaScope, RfqStatus, rfqStatusLabel } from '../../request-for-quotation/models/rfq.model';
 import { BID_TYPE_LABELS, BidListItem, BidType } from '../models/bid.model';
 import { BidService } from '../services/bid.service';
+import { ColumnDef, ColumnSettings } from '../../../shared/components/column-settings/column-settings';
+import { ColumnSettingsComponent } from '../../../shared/components/column-settings/column-settings.component';
 
-const COLUMNS = ['rfq', 'revision', 'type', 'vendors', 'bids', 'lastSubmittedAt', 'status', 'actions'];
+/** Columns of the list; Column Settings shows or hides the optional ones (remembered in this browser). */
+const COLUMN_DEFS: ColumnDef[] = [
+  { key: 'rfq', label: 'RFQ', alwaysVisible: true },
+  { key: 'project', label: 'Project' },
+  { key: 'revision', label: 'Latest Revision' },
+  { key: 'type', label: 'RFQ Type' },
+  { key: 'vendors', label: 'Vendors' },
+  { key: 'bids', label: 'Bid Submissions' },
+  { key: 'bidClosingDate', label: 'Bid Closing' },
+  { key: 'lastSubmittedAt', label: 'Latest Submission' },
+  { key: 'status', label: 'Status', alwaysVisible: true },
+  { key: 'actions', label: 'Actions', alwaysVisible: true },
+];
+const DEFAULT_HIDDEN = ['project', 'bidClosingDate'];
 
 /**
  * Bids: one row per RFQ that has bids, shown by its latest revision — the
@@ -29,7 +44,7 @@ const COLUMNS = ['rfq', 'revision', 'type', 'vendors', 'bids', 'lastSubmittedAt'
   selector: 'app-bid-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, MatButtonModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatSelectModule,
+    ColumnSettingsComponent, DatePipe, MatButtonModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatPaginatorModule, MatSelectModule,
     MatTableModule, MatTooltipModule,
   ],
   templateUrl: './bid-list.component.html',
@@ -44,7 +59,7 @@ export class BidListComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly columns = COLUMNS;
+  protected readonly columns = new ColumnSettings(COLUMN_DEFS, 'pm_bid_list_columns', DEFAULT_HIDDEN);
   protected readonly skeletonRows = Array.from({ length: 6 });
   protected readonly bidTypes = Object.entries(BID_TYPE_LABELS) as Array<[BidType, string]>;
 
