@@ -18,6 +18,8 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { BidOpeningService } from '../services/bid-opening.service';
+import { ColumnDef, ColumnSettings } from '../../../shared/components/column-settings/column-settings';
+import { ColumnSettingsComponent } from '../../../shared/components/column-settings/column-settings.component';
 import {
   BidOpeningItem, BidOpeningSortField, BidOpeningStage, BidPasswordStatus, STAGE_LABELS, STAGE_OPTIONS, bidOpeningError, rfqLabel,
 } from '../models/bid-opening.model';
@@ -29,10 +31,26 @@ import { parseIsoDate, toIsoDate } from '../../project/services/project.mapper';
  * is an authorized bid opener (internal staff or external BidOpener). The API
  * decides the list; no prices are shown here.
  */
+/** Columns of the list; Column Settings shows or hides the optional ones (remembered in this browser). */
+const COLUMN_DEFS: ColumnDef[] = [
+  { key: 'rfq', label: 'RFQ', alwaysVisible: true },
+  { key: 'project', label: 'Project' },
+  { key: 'issuedAt', label: 'Issued' },
+  { key: 'closing', label: 'Bid Closing' },
+  { key: 'rfqStatus', label: 'RFQ Status' },
+  { key: 'responses', label: 'Quotations' },
+  { key: 'authorizations', label: 'Authorizations' },
+  { key: 'stage', label: 'Status', alwaysVisible: true },
+  { key: 'openedAt', label: 'Opened On' },
+  { key: 'actions', label: 'Actions', alwaysVisible: true },
+];
+const DEFAULT_HIDDEN = ['issuedAt', 'rfqStatus', 'openedAt'];
+
 @Component({
   selector: 'app-bid-opening-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ColumnSettingsComponent,
     DatePipe, MatToolbarModule, MatButtonModule, MatIconModule, MatTooltipModule, MatFormFieldModule, MatInputModule, MatSelectModule,
     MatTableModule, MatSortModule, MatPaginatorModule, MatDatepickerModule, MatNativeDateModule,
   ],
@@ -44,10 +62,11 @@ export class BidOpeningListComponent {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
 
+  protected rfqStatusText(s: string): string { return s ? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ') : '—'; }
   protected stageLabel(stage: BidOpeningStage): string { return STAGE_LABELS[stage] ?? stage; }
   protected readonly stageOptions = STAGE_OPTIONS;
   protected readonly rfqLabel = rfqLabel;
-  protected readonly columns = ['rfq', 'project', 'closing', 'responses', 'authorizations', 'stage', 'actions'];
+  protected readonly columns = new ColumnSettings(COLUMN_DEFS, 'pm_bid_opening_list_columns', DEFAULT_HIDDEN);
 
   protected readonly items = signal<BidOpeningItem[]>([]);
   protected readonly total = signal(0);

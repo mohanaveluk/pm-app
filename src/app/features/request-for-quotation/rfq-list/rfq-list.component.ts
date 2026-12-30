@@ -25,15 +25,34 @@ import { PERMISSIONS } from '../../../core/rbac/permissions.const';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
 import { RfqPdfDialogComponent } from '../components/rfq-pdf-dialog/rfq-pdf-dialog.component';
 import { RfqService } from '../services/rfq.service';
+import { ColumnDef, ColumnSettings } from '../../../shared/components/column-settings/column-settings';
+import { ColumnSettingsComponent } from '../../../shared/components/column-settings/column-settings.component';
 import {
-  RFQ_STATUS_HINTS, RFQ_STATUS_LABELS, RfqListItem, RfqSortField, RfqStatus, rfqStatusLabel,
+  RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RFQ_STATUS_LABELS, RfqListItem, RfqSortField, RfqStatus, rfqStatusLabel,
 } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
 
 // One compact two-line row per RFQ (its latest revision), made for projects with hundreds of RFQs.
 // No project column: the list holds the active project's RFQs only (chosen in the header). The
 // tracking ID and the other details stay in the RFQ itself.
-const COLUMNS = ['rfq', 'vendors', 'bidClosingDate', 'status', 'createdAt', 'actions'];
+/** Columns of the list; Column Settings shows or hides the optional ones (remembered in this browser). */
+const COLUMN_DEFS: ColumnDef[] = [
+  { key: 'rfq', label: 'RFQ', alwaysVisible: true },
+  { key: 'project', label: 'Project' },
+  { key: 'client', label: 'Client' },
+  { key: 'requisitions', label: 'Material Requisitions' },
+  { key: 'rfqType', label: 'RFQ Type' },
+  { key: 'vendors', label: 'Vendors · Items' },
+  { key: 'issueDate', label: 'Issue Date' },
+  { key: 'bidClosingDate', label: 'Bid Closing' },
+  { key: 'status', label: 'Status', alwaysVisible: true },
+  { key: 'trackingId', label: 'Tracking ID' },
+  { key: 'createdBy', label: 'Created By' },
+  { key: 'createdAt', label: 'Created' },
+  { key: 'updatedAt', label: 'Updated' },
+  { key: 'actions', label: 'Actions', alwaysVisible: true },
+];
+const DEFAULT_HIDDEN = ['project', 'client', 'requisitions', 'rfqType', 'issueDate', 'trackingId', 'createdBy', 'updatedAt'];
 
 /**
  * Requests for Quotation: one row per RFQ, showing its latest revision. The
@@ -43,7 +62,7 @@ const COLUMNS = ['rfq', 'vendors', 'bidClosingDate', 'status', 'createdAt', 'act
   selector: 'app-rfq-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule,
+    ColumnSettingsComponent, DatePipe, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule,
     MatPaginatorModule, MatSelectModule, MatSortModule, MatTableModule, MatToolbarModule, MatTooltipModule,
   ],
   templateUrl: './rfq-list.component.html',
@@ -61,7 +80,9 @@ export class RfqListComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly PERMISSIONS = PERMISSIONS;
-  protected readonly columns = COLUMNS;
+  protected readonly columns = new ColumnSettings(COLUMN_DEFS, 'pm_rfq_list_columns', DEFAULT_HIDDEN);
+  protected typeLabel(r: RfqListItem): string { return r.ndaScope ? RFQ_NDA_LABELS[r.ndaScope] : '—'; }
+  protected mrNumbers(r: RfqListItem): string { return r.requisitions.map((q) => q.mrNumber).join(', ') || '—'; }
   protected readonly trackRow = (_: number, row: RfqListItem): string => row.id;
   protected readonly statusOptions = (Object.keys(RFQ_STATUS_LABELS) as RfqStatus[]).map((value) => ({
     value, label: RFQ_STATUS_LABELS[value], hint: RFQ_STATUS_HINTS[value],
