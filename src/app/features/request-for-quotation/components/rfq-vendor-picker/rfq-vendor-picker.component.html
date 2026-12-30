@@ -5,7 +5,7 @@
       <mat-icon>storefront</mat-icon>
       {{ chosen.length }} vendor{{ chosen.length === 1 ? '' : 's' }} selected
     </span>
-    @if (editable() && chosen.length) {
+    @if (editable() && chosen.length > locked().length) {
       <button mat-button type="button" (click)="clear()"><mat-icon>clear_all</mat-icon> Clear</button>
     }
   </div>
@@ -18,7 +18,9 @@
           @if (v.code) { <span class="vp-chip__code">{{ v.code }}</span> }
           {{ v.vendorName }}
           @if (v.code && !v.email) { <mat-icon class="vp-chip__warn">mail_lock</mat-icon> }
-          @if (editable()) {
+          @if (lockedSet().has(v.id)) {
+            <mat-icon class="vp-chip__warn" matTooltip="Already sent this RFQ — cannot be removed">lock</mat-icon>
+          } @else if (editable()) {
             <button type="button" class="vp-chip__x" [attr.aria-label]="'Remove ' + v.vendorName" (click)="remove(v.id)">
               <mat-icon>close</mat-icon>
             </button>
@@ -62,7 +64,7 @@
             @let on = selectedSet().has(v.id);
             <tr class="vp-row" [class.vp-row--on]="on" (click)="toggle(v.id, !on)">
               <td class="vp-check" (click)="$event.stopPropagation()">
-                <mat-checkbox [checked]="on" (change)="toggle(v.id, $event.checked)" [attr.aria-label]="'Select ' + v.vendorName" />
+                <mat-checkbox [checked]="on" [disabled]="lockedSet().has(v.id)" (change)="toggle(v.id, $event.checked)" [attr.aria-label]="'Select ' + v.vendorName" />
               </td>
               <td><strong>{{ v.vendorName }}</strong></td>
               <td class="rw-mono">{{ v.code }}</td>

@@ -313,6 +313,8 @@ export interface RfqPermissions {
   viewer: RfqViewer;
   canEditBuyer: boolean;
   canEditCompliance: boolean;
+  /** Extend the bid closing date (issued, latest revision, bids not opened). */
+  canExtendClosing?: boolean;
   canEditVendor: boolean;
   /** Why the vendor can no longer submit or change its quotation (bid closing / bid opening). */
   quotationLock?: string | null;
@@ -350,8 +352,12 @@ export interface RfqListItem {
   clientName: string | null;
   subject: string | null;
   bidClosingDate: string | null;
-  sealedBid: boolean;
+  /** Company users only — null for a vendor account. */
+  sealedBid: boolean | null;
+  /** RFQ Type — company users only, null for a vendor account. */
   ndaScope: RfqNdaScope | null;
+  /** Whether the vendor quotes prices (false for a Technical RFQ): what a vendor gets instead of the RFQ Type. */
+  pricesRequested: boolean;
   requisitions: RfqRequisitionRef[];
   itemCount: number;
   vendorCount: number;
@@ -496,8 +502,10 @@ export interface RfqAcknowledgementForm {
   rfqId: string;
   rfqVendorId: string | null;
   vendorStatus: RfqVendorStatus | null;
-  /** RFQ Type. */
+  /** Always null for vendors (the RFQ Type is internal). */
   ndaScope: RfqNdaScope | null;
+  /** Whether prices are requested (false for a Technical RFQ). */
+  pricesRequested: boolean;
   rfqNumber: string;
   revisionNo: number;
   subject: string | null;
@@ -505,7 +513,8 @@ export interface RfqAcknowledgementForm {
   issueDate: string | null;
   issuedAt: string | null;
   bidClosingDate: string | null;
-  sealedBid: boolean;
+  /** Always null for vendors. */
+  sealedBid: boolean | null;
   projectCode: string | null;
   projectName: string | null;
   clientName: string | null;
@@ -729,10 +738,12 @@ export interface RfqQueryParams {
   status?: RfqStatus;
   projectId?: string;
   groupBy?: RfqGroupBy;
-  /** Vendor list: only RFQs where my own status is this. */
-  vendorStatus?: RfqVendorStatus;
-  /** Vendor list: only acknowledged RFQs (quotation due or submitted) — "Submit Quotation". */
-  acknowledgedOnly?: boolean;
+  /** Vendor list: only RFQs where my own status is one of these. */
+  vendorStatus?: RfqVendorStatus[];
+  /** Vendor list ("Submit Quotation"): issued (acknowledgement is optional), acknowledged or submitted — not declined. */
+  forQuotation?: boolean;
+  /** Also list superseded revisions (default hidden). */
+  includeSuperseded?: boolean;
 }
 
 // ── Tab field metadata ─────────────────────────────────────────────

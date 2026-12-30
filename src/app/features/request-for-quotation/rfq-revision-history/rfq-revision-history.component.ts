@@ -14,6 +14,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { PermissionService } from '../../../core/rbac/permission.service';
 import { PERMISSIONS } from '../../../core/rbac/permissions.const';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { RfqPdfDialogComponent } from '../components/rfq-pdf-dialog/rfq-pdf-dialog.component';
 import { RfqService } from '../services/rfq.service';
 import { RFQ_STATUS_HINTS, RfqListItem, RfqRevisionHistory, RfqStatus, rfqStatusLabel } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
@@ -95,9 +96,11 @@ export class RfqRevisionHistoryComponent implements OnInit {
 
   protected async download(r: RfqListItem, event: Event): Promise<void> {
     event.stopPropagation();
+    const content = await RfqPdfDialogComponent.choose(this.dialog, r);
+    if (!content) return;
     this.working.set(r.id);
     try {
-      await this.service.downloadPdf(r);
+      await this.service.downloadPdf(r, null, content);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {

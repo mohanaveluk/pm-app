@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { Subject, lastValueFrom, of } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -22,6 +23,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { PermissionService } from '../../../core/rbac/permission.service';
 import { PERMISSIONS } from '../../../core/rbac/permissions.const';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { RfqPdfDialogComponent } from '../components/rfq-pdf-dialog/rfq-pdf-dialog.component';
 import { RfqService } from '../services/rfq.service';
 import {
   RFQ_STATUS_HINTS, RFQ_STATUS_LABELS, RfqListItem, RfqSortField, RfqStatus, rfqStatusLabel,
@@ -41,7 +43,7 @@ const COLUMNS = ['rfq', 'vendors', 'bidClosingDate', 'status', 'createdAt', 'act
   selector: 'app-rfq-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, MatButtonModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule,
+    DatePipe, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule,
     MatPaginatorModule, MatSelectModule, MatSortModule, MatTableModule, MatToolbarModule, MatTooltipModule,
   ],
   templateUrl: './rfq-list.component.html',
@@ -76,6 +78,8 @@ export class RfqListComponent {
   protected readonly sortDirection = signal<'asc' | 'desc'>('desc');
   protected readonly search = signal('');
   protected readonly status = signal<RfqStatus | null>(null);
+  /** Superseded revisions are hidden by default. */
+  protected readonly showSuperseded = signal(false);
 
   /** "Bright Supplies, ABC Engineering +2" — the first two vendors and how many more. */
   protected vendorSummary(r: RfqListItem): string {
@@ -102,6 +106,7 @@ export class RfqListComponent {
           sortOrder: this.sortDirection() === 'asc' ? 'ASC' : 'DESC',
           search: this.search() || undefined,
           status: this.status() ?? undefined,
+          includeSuperseded: this.showSuperseded() || undefined,
         }).pipe(
           tap((res) => {
             this.rows.set(res.data?.items ?? []);
@@ -142,6 +147,13 @@ export class RfqListComponent {
 
   protected setStatus(status: RfqStatus | null): void {
     this.status.set(status);
+    this.page.set(0);
+    this.reload$.next();
+  }
+
+  /** Show / Hide Superseded: filtered by the API (default hidden). */
+  protected setShowSuperseded(show: boolean): void {
+    this.showSuperseded.set(show);
     this.page.set(0);
     this.reload$.next();
   }
@@ -203,9 +215,11 @@ protected readonly downloading = signal<string | null>(null);
   protected async downloadPdf(rfq: { id: string; rfqNumber: string; revisionNo: number }, event?: Event): Promise<void> {
     event?.stopPropagation();
     if (this.downloading()) return;
+    const content = await RfqPdfDialogComponent.choose(this.dialog, rfq);
+    if (!content) return;
     this.downloading.set(rfq.id);
     try {
-      await this.service.downloadPdf(rfq);
+      await this.service.downloadPdf(rfq, null, content);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {

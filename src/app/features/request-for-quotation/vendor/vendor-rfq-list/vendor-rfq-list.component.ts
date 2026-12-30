@@ -14,6 +14,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { RfqPdfDialogComponent } from '../../components/rfq-pdf-dialog/rfq-pdf-dialog.component';
+import { MatDialog } from '@angular/material/dialog';
 import { RfqService } from '../../services/rfq.service';
 import {
   RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, RfqListItem, RfqStatus, RfqVendorStatus, rfqStatusLabel,
@@ -54,6 +56,7 @@ export class VendorRfqListComponent {
   private readonly access = inject(VendorRfqAccessService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly columns = COLUMNS;
   protected readonly skeletonRows = Array.from({ length: 5 });
@@ -66,6 +69,8 @@ export class VendorRfqListComponent {
   protected readonly page = signal(0);
   protected readonly pageSize = signal(20);
   protected readonly stage = signal<Stage>('all');
+  /** Revisions replaced by a newer one are hidden by default (they can no longer be quoted on). */
+  protected readonly showSuperseded = signal(false);
   protected readonly search = signal('');
 
   protected readonly hasFilters = computed(() => this.stage() !== 'all' || !!this.search());
@@ -85,8 +90,9 @@ export class VendorRfqListComponent {
           sortBy: 'bidClosingDate',
           sortOrder: 'ASC',
           search: this.search() || undefined,
-          vendorStatus: stage === 'all' ? undefined : stage,
-          acknowledgedOnly: this.submitMode || undefined,
+          vendorStatus: this.statusesFor(stage),
+          forQuotation: this.submitMode || undefined,
+          includeSuperseded: this.showSuperseded() || undefined,
         }).pipe(
           tap((res) => {
             this.rows.set(res.data?.items ?? []);
@@ -122,6 +128,29 @@ export class VendorRfqListComponent {
     this.access.refresh();
   }
 
+  /** The vendor statuses of a stage. On Submit Quotation, "Quotation due" includes the RFQs not acknowledged (acknowledgement is optional). */
+  private statusesFor(stage: Stage): RfqVendorStatus[] | undefined {
+    if (stage === 'all') return undefined;
+    return this.submitMode && stage === 'ACKNOWLEDGED' ? ['ISSUED', 'ACKNOWLEDGED'] : [stage];
+  }
+
+  /** An issued RFQ can be quoted without acknowledging it first. */
+  protected canQuoteDirectly(row: RfqListItem): boolean {
+    return !this.submitMode && row.status === 'ISSUED' && row.myStatus === 'ISSUED';
+  }
+
+  protected quote(row: RfqListItem, event: Event): void {
+    event.stopPropagation();
+    void this.router.navigate(['/submit-quotations', row.id]);
+  }
+
+  /** Show / Hide Superseded: filtered by the API (default hidden). */
+  protected setShowSuperseded(show: boolean): void {
+    this.showSuperseded.set(show);
+    this.page.set(0);
+    this.reload$.next();
+  }
+
   protected setStage(stage: Stage): void {
     this.stage.set(stage);
     this.page.set(0);
@@ -140,7 +169,8 @@ export class VendorRfqListComponent {
   protected action(row: RfqListItem): { label: string; icon: string; primary: boolean } {
     const open = row.status === 'ISSUED';
     switch (open ? row.myStatus : null) {
-      case 'ISSUED': return { label: 'Acknowledge', icon: 'task_alt', primary: true };
+      // On Submit Quotation acknowledging is skipped (it is optional).
+      case 'ISSUED': return this.submitMode ? { label: 'Submit Quotation', icon: 'edit_note', primary: true } : { label: 'Acknowledge', icon: 'task_alt', primary: true };
       case 'ACKNOWLEDGED': return { label: 'Submit Quotation', icon: 'edit_note', primary: true };
       case 'RESPONDED': return { label: 'View', icon: 'visibility', primary: false };
       default: return { label: 'View', icon: 'visibility', primary: false };
@@ -168,9 +198,11 @@ protected readonly downloading = signal<string | null>(null);
   protected async downloadPdf(rfq: { id: string; rfqNumber: string; revisionNo: number }, event?: Event): Promise<void> {
     event?.stopPropagation();
     if (this.downloading()) return;
+    const content = await RfqPdfDialogComponent.choose(this.dialog, rfq);
+    if (!content) return;
     this.downloading.set(rfq.id);
     try {
-      await this.service.downloadPdf(rfq);
+      await this.service.downloadPdf(rfq, null, content);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {

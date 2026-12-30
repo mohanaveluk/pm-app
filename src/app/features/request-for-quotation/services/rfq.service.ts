@@ -8,6 +8,9 @@ import {
   RfqShareResult, RfqStatus, RfqVendorDocument, RfqVendorEntry, RfqVendorOption, RfqVendorResponseRequest,
 } from '../models/rfq.model';
 
+/** What a downloaded RFQ PDF holds: the whole RFQ with the quotation(s), or the vendor quotation only. */
+export type RfqPdfContent = 'full' | 'quotation';
+
 /** Thin HTTP layer over RfqController (pm-api /rfqs). */
 @Injectable({ providedIn: 'root' })
 export class RfqService {
@@ -22,7 +25,9 @@ export class RfqService {
     if (params.status) p = p.set('status', params.status);
     if (params.projectId) p = p.set('projectId', params.projectId);
     if (params.groupBy) p = p.set('groupBy', params.groupBy);
-    if (params.vendorStatus) p = p.set('vendorStatus', params.vendorStatus);
+    if (params.vendorStatus?.length) p = p.set('vendorStatus', params.vendorStatus.join(','));
+    if (params.forQuotation) p = p.set('forQuotation', 'true');
+    if (params.includeSuperseded) p = p.set('includeSuperseded', 'true');
     return this.http.get<ApiEnvelope<RfqListPage>>(this.baseUrl, { params: p });
   }
 
@@ -118,6 +123,11 @@ export class RfqService {
     return this.http.put<ApiEnvelope<Rfq>>(`${this.baseUrl}/${id}`, request);
   }
 
+  /** Extend the bid closing date of an issued revision (BID-001); every vendor is emailed. */
+  extendBidClosing(id: string, request: { bidClosingDate: string; reason: string }): Observable<ApiEnvelope<Rfq>> {
+    return this.http.post<ApiEnvelope<Rfq>>(`${this.baseUrl}/${id}/bid-closing-date`, request);
+  }
+
   issue(id: string): Observable<ApiEnvelope<Rfq>> {
     return this.http.post<ApiEnvelope<Rfq>>(`${this.baseUrl}/${id}/issue`, {});
   }
@@ -148,12 +158,14 @@ export class RfqService {
   async downloadPdf(
     rfq: { id: string; rfqNumber: string; revisionNo: number },
     vendor: { rfqVendorId: string; withResponse: boolean; vendorName: string } | null = null,
+    content: RfqPdfContent = 'full',
   ): Promise<void> {
-    const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
     const params: Record<string, string> = vendor ? { vendor: vendor.rfqVendorId, withResponse: String(vendor.withResponse) } : {};
+    if (content === 'quotation') params['content'] = 'quotation';
     const blob = await lastValueFrom(this.http.get(`${this.baseUrl}/${rfq.id}/pdf`, { params, responseType: 'blob' }));
-    const suffix = vendor ? `-${safe(vendor.vendorName).slice(0, 60)}` : '';
-    saveBlob(blob, `RFQ-${safe(rfq.rfqNumber)}-Rev${rfq.revisionNo}${suffix}.pdf`);
+    const suffix = vendor ? `-${safeName(vendor.vendorName).slice(0, 60)}` : '';
+    const kind = content === 'quotation' ? 'Vendor-Quotation' : 'Full-RFQ';
+    saveBlob(blob, `${safeName(rfq.rfqNumber)}-Rev${rfq.revisionNo}-${kind}${suffix}.pdf`);
   }
 
   /** The material list template (.xlsx): Sr# | Material Name | Unit | RFQ Quantity. */
@@ -167,8 +179,13 @@ export class RfqService {
   }
 }
 
+/** A file-name-safe version of a text. */
+export function safeName(s: string): string {
+  return s.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 /** Saves a downloaded file under the given name. */
-function saveBlob(blob: Blob, fileName: string): void {
+export function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

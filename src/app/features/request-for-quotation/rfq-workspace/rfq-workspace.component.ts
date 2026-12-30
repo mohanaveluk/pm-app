@@ -29,12 +29,14 @@ import { PERMISSIONS } from '../../../core/rbac/permissions.const';
 import { RequisitionHistoryComponent } from '../../material-requisition/components/requisition-history/requisition-history.component';
 import { ProjectContextService } from '../../../core/project-context/project-context.service';
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
+import { RfqPdfDialogComponent } from '../components/rfq-pdf-dialog/rfq-pdf-dialog.component';
 import { RfqService } from '../services/rfq.service';
 import { RfqDocumentsComponent, RfqPickableDocument } from '../components/rfq-documents/rfq-documents.component';
 import { RfqVendorDocumentsComponent } from '../components/rfq-vendor-documents/rfq-vendor-documents.component';
 import { RfqDeviationTableComponent } from '../components/rfq-deviation-table/rfq-deviation-table.component';
 import { RfqVendorPickerComponent } from '../components/rfq-vendor-picker/rfq-vendor-picker.component';
 import { RfqShareDrawerComponent, RfqShareDrawerData } from '../components/rfq-share-drawer/rfq-share-drawer.component';
+import { RfqExtendClosingDialogComponent, RfqExtendClosingDialogData } from '../components/rfq-extend-closing-dialog/rfq-extend-closing-dialog.component';
 import { RfqMaterialPickerComponent, RfqMaterialPickerData } from '../components/rfq-material-picker/rfq-material-picker.component';
 import {
   COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RFQ_ADDITIONAL_QUALIFICATION_HINT, RFQ_DEFAULT_CHECKLIST, RFQ_EMAIL_STATUS_LABELS, RFQ_NDA_LABELS,
@@ -263,7 +265,16 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected readonly isLatest = computed(() => this.rfq()?.isLatestRevision !== false);
   protected readonly revisionNo = computed(() => this.rfq()?.revisionNo ?? 0);
   /** The RFQ number is typed on the first revision only. */
-  protected readonly rfqNumberEditable = computed(() => this.buyerEditable() && this.revisionNo() === 0);
+  protected readonly rfqNumberEditable = computed(() => this.buyerEditable() && this.revisionNo() === 0 && !this.issuedEdit());
+  /**
+   * Editing an issued revision (until its bid closing date): saved in place and
+   * the vendors are emailed what changed. Project, RFQ number, Sealed Bid, RFQ
+   * Type and material source stay fixed; vendors already sent it stay on it.
+   */
+  protected readonly issuedEdit = computed(() => this.buyerEditable() && this.rfq()?.status === 'ISSUED');
+  /** Vendors already sent this revision (they cannot be taken off). */
+  protected readonly sentVendorIds = computed(() =>
+    this.rfq()?.status === 'ISSUED' ? (this.rfq()?.vendors ?? []).filter((v) => v.status !== 'INVITED').map((v) => v.vendorId) : []);
 
   // ── Derived ──────────────────────────────────────────────────────
 
@@ -480,7 +491,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     for (const k of TEXT_KEYS) (h as unknown as Record<string, string | null>)[k] = rfq[k] ?? null;
     this.header.set({
       ...h, rfqNumber: rfq.rfqNumber, projectId: rfq.projectId, clientId: rfq.clientId, bidClosingDate: rfq.bidClosingDate,
-      sealedBid: rfq.sealedBid, ndaScope: rfq.ndaScope,
+      sealedBid: !!rfq.sealedBid, ndaScope: rfq.ndaScope,
     });
     this.contact.set({ name: rfq.contactName, email: rfq.contactEmail, phone: rfq.contactPhone });
     this.requisitionIds.set(rfq.requisitions.map((r) => r.requisitionId));
@@ -830,7 +841,38 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     }));
   }
 
-  /** Saves the draft (or, once issued, the compliance requirements). Returns the saved revision. */
+  /** Issued revision: confirm, then save in place — the vendors are emailed what changed. */
+  protected async saveIssued(): Promise<void> {
+    const r = this.rfq();
+    if (!r) return;
+    const sent = this.sentVendorIds().length;
+    const added = this.vendorIds().filter((id) => !this.sentVendorIds().includes(id)).length;
+    const ok = await this.confirm({
+      title: 'Save changes to the issued RFQ?', icon: 'send', color: 'primary', confirmText: 'Save Changes', cancelText: 'Keep editing',
+      message: `RFQ ${r.rfqNumber} Rev ${r.revisionNo} is changed in place. The ${sent} vendor${sent === 1 ? '' : 's'} already sent it `
+        + 'are emailed what changed; quotations already submitted stay valid and can be updated until the bid closing date.'
+        + (added ? ` The ${added} new vendor${added === 1 ? ' receives' : 's receive'} the RFQ.` : ''),
+    });
+    if (!ok) return;
+    if (await this.save(true)) this.toast('RFQ updated — the vendors have been emailed what changed');
+  }
+
+  /** Extend Closing Date (BID-001): the dialog saves it; the RFQ shown is refreshed. */
+  protected extendClosing(): void {
+    const r = this.rfq();
+    if (!r) return;
+    this.dialog.open<RfqExtendClosingDialogComponent, RfqExtendClosingDialogData, Rfq | undefined>(RfqExtendClosingDialogComponent, {
+      width: '520px', maxWidth: '95vw', autoFocus: false,
+      data: { rfqId: r.id, rfqNumber: r.rfqNumber, revisionNo: r.revisionNo, bidClosingDate: r.bidClosingDate },
+    }).afterClosed().subscribe((updated) => {
+      if (!updated) return;
+      this.applyRfq(updated);
+      this.markClean();
+      this.toast(`Bid closing date extended to ${updated.bidClosingDate} — the vendors have been emailed`);
+    });
+  }
+
+  /** Saves the draft (or the issued revision, until its bid closing date). Returns the saved revision. */
   protected async save(quiet = false): Promise<Rfq | null> {
     this.attempted.set(true);
     if (!this.letterValid()) {
@@ -1032,10 +1074,14 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
   protected async downloadPdf(target: { rfqVendorId: string; withResponse: boolean } | null = null): Promise<void> {
     const rfq = this.rfq();
     if (!rfq || this.downloading()) return;
+    const vendor = target ? rfq.vendors.find((v) => v.id === target.rfqVendorId) : null;
+    // The RFQ alone for a vendor has no quotation to choose; otherwise Full RFQ or Vendor Quotation Only.
+    const content = target && !target.withResponse ? 'full'
+      : await RfqPdfDialogComponent.choose(this.dialog, { rfqNumber: rfq.rfqNumber, revisionNo: rfq.revisionNo, vendorName: vendor?.vendorName ?? null });
+    if (!content) return;
     this.downloading.set(true);
     try {
-      const vendor = target ? rfq.vendors.find((v) => v.id === target.rfqVendorId) : null;
-      await this.service.downloadPdf(rfq, target && vendor ? { ...target, vendorName: vendor.vendorName } : null);
+      await this.service.downloadPdf(rfq, target && vendor ? { ...target, vendorName: vendor.vendorName } : null, content);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {
@@ -1258,7 +1304,7 @@ export class RfqWorkspaceComponent implements OnInit, HasUnsavedChanges {
     const rfq = this.rfq();
     if (!rfq) return;
     this.dialog.open<RfqAccessHistoryDialogComponent, RfqAccessHistoryDialogData>(RfqAccessHistoryDialogComponent, {
-      data: { rfqId: rfq.id, rfqNumber: rfq.rfqNumber, sealedBid: rfq.sealedBid },
+      data: { rfqId: rfq.id, rfqNumber: rfq.rfqNumber, sealedBid: !!rfq.sealedBid },
       width: '1100px', maxWidth: '96vw', autoFocus: false,
     });
   }

@@ -1,0 +1,28 @@
+<h2 mat-dialog-title>Download PDF</h2>
+<mat-dialog-content>
+  <p class="pd-lead">RFQ <strong>{{ data.rfqNumber }}</strong> Rev {{ data.revisionNo }} — choose what the PDF holds.</p>
+  <mat-radio-group class="pd-options" [value]="content()" (change)="pick($event.value)" aria-label="PDF content">
+    <label class="pd-option" [class.pd-option--on]="content() === 'full'">
+      <mat-radio-button value="full" />
+      <span class="pd-text">
+        <span class="pd-title"><mat-icon>description</mat-icon> Full RFQ Information</span>
+        <span class="pd-desc">The whole RFQ package — letter, instructions, scope, specifications, items and documents —
+          followed by the quotation{{ data.vendorName ? ' of ' + data.vendorName : '' }}.</span>
+      </span>
+    </label>
+    <label class="pd-option" [class.pd-option--on]="content() === 'quotation'">
+      <mat-radio-button value="quotation" />
+      <span class="pd-text">
+        <span class="pd-title"><mat-icon>request_quote</mat-icon> Vendor Quotation Only</span>
+        <span class="pd-desc">RFQ Letter, Commercial Terms, Price Schedule, Vendor Documents, Vendor Technical Documents,
+          Compliance, Deviation and Checklist.</span>
+      </span>
+    </label>
+  </mat-radio-group>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" (click)="download()">
+    <mat-icon>picture_as_pdf</mat-icon> Download
+  </button>
+</mat-dialog-actions>

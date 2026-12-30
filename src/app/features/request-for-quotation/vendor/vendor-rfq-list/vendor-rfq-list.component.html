@@ -3,7 +3,7 @@
     <div>
       @if (submitMode) {
         <h1>Submit Quotation</h1>
-        <p>The RFQs you have acknowledged. Open one to fill in your quotation — it starts at Commercial Terms, then Price Schedule and your documents.</p>
+        <p>The RFQs you can quote on (acknowledging first is optional). Open one to fill in your quotation — it starts at Commercial Terms, then Price Schedule and your documents.</p>
       } @else {
         <h1>Requests Quotation</h1>
         <p>Acknowledge the RFQs issued to you, then submit your quotation — prices, documents, checklist, compliance and deviations.</p>
@@ -19,13 +19,13 @@
         </button>
       }
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'ACKNOWLEDGED'" (click)="setStage('ACKNOWLEDGED')">
-        <span class="vl-stat__n">{{ s.acknowledged }}</span><span>Quotation due</span>
+        <span class="vl-stat__n">{{ submitMode ? s.awaitingAcknowledgement + s.acknowledged : s.acknowledged }}</span><span>Quotation due</span>
       </button>
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'RESPONDED'" (click)="setStage('RESPONDED')">
         <span class="vl-stat__n">{{ s.responded }}</span><span>Quotation submitted</span>
       </button>
       <button type="button" class="vl-stat" [class.vl-stat--active]="stage() === 'all'" (click)="setStage('all')">
-        <span class="vl-stat__n">{{ submitMode ? s.acknowledged + s.responded : s.total }}</span><span>{{ submitMode ? 'All acknowledged' : 'All RFQs' }}</span>
+        <span class="vl-stat__n">{{ submitMode ? s.awaitingAcknowledgement + s.acknowledged + s.responded : s.total }}</span><span>{{ submitMode ? 'All to quote' : 'All RFQs' }}</span>
       </button>
     </div>
   }
@@ -36,6 +36,11 @@
       <mat-icon matPrefix>search</mat-icon>
       <input matInput (input)="onSearch($event)" aria-label="Search RFQs" />
     </mat-form-field>
+    <mat-button-toggle-group class="rl-superseded" hideSingleSelectionIndicator [value]="showSuperseded()"
+      (change)="setShowSuperseded($event.value)" aria-label="Superseded revisions">
+      <mat-button-toggle [value]="false" matTooltip="Only the revisions you can quote on">Hide Superseded</mat-button-toggle>
+      <mat-button-toggle [value]="true" matTooltip="Also list revisions replaced by a newer one (read only)">Show Superseded</mat-button-toggle>
+    </mat-button-toggle-group>
     <span class="pl-toolbar__spacer"></span>
     <button mat-stroked-button (click)="refresh()"><mat-icon>refresh</mat-icon> Refresh</button>
   </div>
@@ -78,6 +83,8 @@
             <td mat-cell *matCellDef="let r">
               <span class="pl-code">{{ r.rfqNumber }}</span>
               <span class="rl-rev">Rev {{ r.revisionNo }}</span>
+              @if (r.status === 'SUPERSEDED') { <span class="rl-badge rl-badge--old" matTooltip="A newer revision was issued — quote on the latest one">Superseded</span> }
+              @else if (showSuperseded()) { <span class="rl-badge rl-badge--current">Current</span> }
               @if (r.issueDate) { <div class="rl-sub">Issued {{ r.issueDate | date: 'mediumDate' }}</div> }
             </td>
           </ng-container>
@@ -96,7 +103,6 @@
             <th mat-header-cell *matHeaderCellDef>Bid Closing</th>
             <td mat-cell *matCellDef="let r" [class.rl-soon]="closingSoon(r)">
               {{ r.bidClosingDate ? (r.bidClosingDate | date: 'mediumDate') : '—' }}
-              @if (r.sealedBid) { <mat-icon class="rl-lock" matTooltip="Sealed bid">lock</mat-icon> }
             </td>
           </ng-container>
           <ng-container matColumnDef="items">
@@ -120,6 +126,11 @@
                 <button mat-flat-button color="primary" (click)="open(r, $event)"><mat-icon>{{ a.icon }}</mat-icon> {{ a.label }}</button>
               } @else {
                 <button mat-stroked-button (click)="open(r, $event)"><mat-icon>{{ a.icon }}</mat-icon> {{ a.label }}</button>
+              }
+              @if (canQuoteDirectly(r)) {
+                <button mat-stroked-button (click)="quote(r, $event)" matTooltip="Acknowledging is optional — go straight to your quotation">
+                  <mat-icon>edit_note</mat-icon> Submit Quotation
+                </button>
               }
               @if (canDownload(r.status)) {
                 <button mat-icon-button (click)="downloadPdf(r, $event)" [disabled]="downloading() === r.id"
