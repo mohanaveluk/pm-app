@@ -1,0 +1,162 @@
+<div class="pl-page">
+  <div class="pl-header">
+    <div>
+      <button mat-button type="button" class="bd-back" (click)="back()"><mat-icon>arrow_back</mat-icon> Bids</button>
+      @if (detail(); as d) {
+        <h1>{{ d.rfqNumber }} <span class="bd-subject">{{ d.subject || '' }}</span></h1>
+        <p>{{ d.projectCode ? d.projectCode + ' — ' : '' }}{{ d.projectName || 'No project' }}@if (d.clientName) { · {{ d.clientName }} }
+          · {{ d.revisions.length }} revision{{ d.revisions.length === 1 ? '' : 's' }} · {{ bidTotal() }} bid submission{{ bidTotal() === 1 ? '' : 's' }}</p>
+      } @else {
+        <h1>Bids</h1>
+      }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="pl-table-card"><div class="pl-state"><mat-spinner diameter="32" /></div></div>
+  } @else if (error()) {
+    <div class="pl-table-card">
+      <div class="pl-state pl-state--error">
+        <mat-icon>error_outline</mat-icon>
+        <p>{{ error() }}</p>
+        <button mat-stroked-button (click)="reload()"><mat-icon>refresh</mat-icon> Retry</button>
+      </div>
+    </div>
+  } @else if (detail(); as d) {
+    <div class="pl-search bd-toolbar">
+      <strong>Revisions</strong>
+      <span class="pl-toolbar__spacer"></span>
+      <button mat-button type="button" (click)="expandAll(true)"><mat-icon>unfold_more</mat-icon> Expand all</button>
+      <button mat-button type="button" (click)="expandAll(false)"><mat-icon>unfold_less</mat-icon> Collapse all</button>
+      <button mat-stroked-button type="button" (click)="reload()"><mat-icon>refresh</mat-icon> Refresh</button>
+    </div>
+
+    <div class="pl-table-card">
+      <div class="pl-table-scroll">
+        <table class="bd-table">
+          <thead>
+            <tr>
+              <th class="bd-toggle-col"></th>
+              <th>RFQ No. / Revision</th>
+              <th>Subject</th>
+              <th>Project</th>
+              <th>Issue Date</th>
+              <th>Bid Closing</th>
+              <th class="rl-center">Vendors</th>
+              <th>Status</th>
+              <th class="rl-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (rev of d.revisions; track rev.rfqId) {
+              <tr class="bd-rev" [class.bd-rev--open]="isOpen(rev)" [class.bd-rev--old]="!rev.current" (click)="toggle(rev)">
+                <td class="bd-toggle-col">
+                  <button mat-icon-button type="button" [attr.aria-expanded]="isOpen(rev)"
+                    [attr.aria-label]="(isOpen(rev) ? 'Collapse' : 'Expand') + ' Rev ' + rev.revisionNo"
+                    (click)="toggle(rev); $event.stopPropagation()">
+                    <mat-icon>{{ isOpen(rev) ? 'expand_more' : 'chevron_right' }}</mat-icon>
+                  </button>
+                </td>
+                <td>
+                  <span class="pl-code">{{ d.rfqNumber }}</span>
+                  <span class="rl-rev">Rev {{ rev.revisionNo }}</span>
+                  @if (rev.current) { <span class="rl-badge rl-badge--current">Latest</span> }
+                  @else if (rev.status === 'SUPERSEDED') { <span class="rl-badge rl-badge--old">Superseded</span> }
+                  @if (rev.sealedBid) { <mat-icon class="rl-lock" matTooltip="Sealed bid">lock</mat-icon> }
+                  <div class="rl-sub">{{ typeLabel(rev.ndaScope) }} · {{ rev.bids.length }} bid{{ rev.bids.length === 1 ? '' : 's' }}</div>
+                </td>
+                <td class="bd-wrap">{{ d.subject || '—' }}</td>
+                <td>{{ d.projectCode || '—' }}</td>
+                <td>{{ rev.issuedAt ? (rev.issuedAt | date: 'mediumDate') : '—' }}</td>
+                <td>{{ rev.bidClosingDate ? (rev.bidClosingDate | date: 'mediumDate') : '—' }}</td>
+                <td class="rl-center">{{ rev.vendorCount }}</td>
+                <td><mat-chip [class]="statusClass(rev.status)">{{ statusText(rev.status) }}</mat-chip></td>
+                <td class="rl-actions" (click)="$event.stopPropagation()">
+                  @if (needsOpening(rev)) {
+                    <button mat-flat-button color="primary" type="button" (click)="initiateBidOpening(rev)"
+                      [matTooltip]="rev.bidOpening === 'IN_PROGRESS' ? 'The Bid Opening has started — continue it' : 'Sealed commercial bids are opened by all three authorizers'">
+                      <mat-icon>lock_open</mat-icon> {{ rev.bidOpening === 'IN_PROGRESS' ? 'Continue Bid Opening' : 'Initiate Bid Opening' }}
+                    </button>
+                  }
+                  <button mat-icon-button type="button" matTooltip="View RFQ" (click)="viewRfq(rev)"><mat-icon>visibility</mat-icon></button>
+                </td>
+              </tr>
+              @if (isOpen(rev)) {
+                <tr class="bd-nested-row">
+                  <td></td>
+                  <td colspan="8">
+                    @if (!rev.bids.length) {
+                      <div class="bd-empty">No bid submissions on Rev {{ rev.revisionNo }}.</div>
+                    } @else {
+                      <table class="bd-nested">
+                        <thead>
+                          <tr>
+                            <th>Vendor</th>
+                            <th>Bid No.</th>
+                            <th>Bid Type</th>
+                            <th>Pricing Classification</th>
+                            <th>Status</th>
+                            <th>Submitted</th>
+                            <th class="rl-actions">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (b of rev.bids; track b.id) {
+                            <tr>
+                              <td>
+                                <strong>{{ b.vendorName }}</strong>
+                                @if (b.vendorCode) { <div class="rl-sub">{{ b.vendorCode }}</div> }
+                              </td>
+                              <td><span class="pl-code">{{ b.bidNumber }}</span></td>
+                              <td>
+                                <span class="bd-type bd-type--{{ b.bidType.toLowerCase() }}">{{ bidTypeLabel(b.bidType) }}</span>
+                              </td>
+                              <td>
+                                @if (b.priced) {
+                                  <span class="bd-priced"><mat-icon>payments</mat-icon> Priced</span>
+                                  @if (b.pricesLocked) { <div class="rl-sub"><mat-icon class="bd-mini">lock</mat-icon> Sealed until Bid Opening</div> }
+                                } @else {
+                                  <span class="bd-unpriced"><mat-icon>money_off</mat-icon> Unpriced</span>
+                                }
+                              </td>
+                              <td>
+                                <span [class]="stageClass(b.stage)">{{ b.stageLabel }}</span>
+                                @if (b.sentForEvaluationAt) {
+                                  <div class="rl-sub">Sent {{ b.sentForEvaluationAt | date: 'medium' }}@if (b.sentForEvaluationBy) { by {{ b.sentForEvaluationBy }} }</div>
+                                }
+                              </td>
+                              <td>
+                                {{ b.submittedAt | date: 'medium' }}
+                                @if (b.submissionCount > 1) { <div class="rl-sub">Updated {{ b.submissionCount - 1 }}×</div> }
+                              </td>
+                              <td class="rl-actions">
+                                @if (working() === b.id) {
+                                  <mat-spinner diameter="20" />
+                                } @else {
+                                  @if (b.canSendForEvaluation) {
+                                    <button mat-stroked-button type="button" color="primary" (click)="send(b)"><mat-icon>send</mat-icon> {{ sendLabel(b.bidType) }}</button>
+                                  }
+                                  @if (b.needsBidOpening) {
+                                    <button mat-stroked-button type="button" (click)="initiateBidOpening(rev)"><mat-icon>lock_open</mat-icon> Initiate Bid Opening</button>
+                                  }
+                                  <button mat-icon-button type="button" [disabled]="!b.canExportPdf" (click)="exportPdf(b, rev)"
+                                    [matTooltip]="b.canExportPdf ? 'Export PDF' : 'Sealed — export after the Bid Opening'">
+                                    <mat-icon>picture_as_pdf</mat-icon>
+                                  </button>
+                                }
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</div>

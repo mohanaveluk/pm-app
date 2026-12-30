@@ -12,6 +12,13 @@
 .rl-center { text-align: center; }
 .rl-actions { white-space: nowrap; }
 .rl-soon { color: var(--error); font-weight: 600; }
+.rl-superseded { margin-left: 8px; height: 40px; align-items: center; }
+.rl-superseded .mat-button-toggle { font-size: 0.8rem; }
+.rl-badge {
+  margin-left: 6px; padding: 0 7px; border-radius: 10px; font-size: 0.7rem; font-weight: 600; white-space: nowrap;
+}
+.rl-badge--old { background: #fdecea; color: #b3261e; }
+.rl-badge--current { background: #e6f4ea; color: #1e7b34; }
 .rl-lock { font-size: 15px; width: 15px; height: 15px; vertical-align: -2px; color: #6f87a3; }
 
 .rfq-status {

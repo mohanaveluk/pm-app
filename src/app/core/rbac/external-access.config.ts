@@ -42,6 +42,7 @@ export const INTERNAL_ONLY_PERMISSIONS: readonly string[] = [
   // The buyer's RFQ screens (vendors use /vendor-rfqs).
   PERMISSIONS.RFQ_VIEW,
   PERMISSIONS.RFQ_MANAGE,
+  PERMISSIONS.BIDS_VIEW,
 ];
 
 /**

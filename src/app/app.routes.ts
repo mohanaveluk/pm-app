@@ -227,7 +227,13 @@ export const routes: Routes = [
         path: 'rfqs',
         loadChildren: () => import('./features/request-for-quotation/rfq.routes').then(m => m.RFQ_ROUTES),
         canActivate: [permissionGuard, projectContextGuard],
-        data: { breadcrumb: 'RFQs', title: 'Requests for Quotation', icon: 'request_quote', permission: PERMISSIONS.RFQ_VIEW },
+        data: { breadcrumb: 'RFQ', title: 'Requests for Quotation', icon: 'request_quote', permission: PERMISSIONS.RFQ_VIEW },
+      },
+      {
+        path: 'bids',
+        loadChildren: () => import('./features/bids/bids.routes').then(m => m.BIDS_ROUTES),
+        canActivate: [permissionGuard, projectContextGuard],
+        data: { breadcrumb: 'Bids', title: 'Bids', icon: 'gavel', permission: PERMISSIONS.BIDS_VIEW },
       },
       {
         path: 'bid-opening',

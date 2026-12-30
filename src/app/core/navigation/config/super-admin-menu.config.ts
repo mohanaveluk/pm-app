@@ -67,8 +67,9 @@ export const SUPER_ADMIN_MENU: MenuItem[] = [
       { id: 'procurement-vendors', label: 'Vendor Master', route: '/vendors', order: 1, permission: PERMISSIONS.VENDORS_VIEW },
       { id: 'procurement-vendor-evaluation', label: 'Vendor Evaluation', route: '/vendor-evaluation', order: 2, permission: PERMISSIONS.VENDOR_EVALUATION_VIEW },
       { id: 'procurement-purchase-orders', label: 'Purchase Orders', route: '/purchase-orders', order: 3, permission: PERMISSIONS.PO_VIEW },
-      { id: 'procurement-rfqs', label: 'RFQs', route: '/rfqs', order: 4, permission: PERMISSIONS.RFQ_VIEW },
-      { id: 'procurement-bid-opening', label: 'Bid Opening', route: '/bid-opening', order: 5, permission: PERMISSIONS.BID_OPENING_VIEW },
+      { id: 'procurement-rfqs', label: 'Request For Quotation', route: '/rfqs', order: 4, permission: PERMISSIONS.RFQ_VIEW },
+      { id: 'procurement-bids', label: 'Bids', route: '/bids', order: 5, permission: PERMISSIONS.BIDS_VIEW },
+      { id: 'procurement-bid-opening', label: 'Bid Opening', route: '/bid-opening', order: 6, permission: PERMISSIONS.BID_OPENING_VIEW },
     ],
   },
 

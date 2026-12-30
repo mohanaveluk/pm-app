@@ -16,11 +16,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../shared/components/confirm-dialog/confirm-dialog.component';
+import { RfqPdfDialogComponent } from '../../components/rfq-pdf-dialog/rfq-pdf-dialog.component';
 import { RfqService } from '../../services/rfq.service';
 import { RfqVendorDocumentsComponent, vendorDocumentIssues } from '../../components/rfq-vendor-documents/rfq-vendor-documents.component';
 import { RfqDeviationTableComponent, deviationIssues } from '../../components/rfq-deviation-table/rfq-deviation-table.component';
 import {
-  COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RFQ_MAX_ADDITIONAL_TERMS, RfqVendorCommercialKey, RfqVendorCommercialTerms, OTHER_CHARGE_SUGGESTIONS, RFQ_NDA_LABELS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
+  COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RFQ_MAX_ADDITIONAL_TERMS, RfqVendorCommercialKey, RfqVendorCommercialTerms, OTHER_CHARGE_SUGGESTIONS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
   RfqChecklistItem, RfqDeviation, RfqDocument, RfqOtherCharge, RfqStatus, RfqTextFieldDef, RfqVendorDocument,
   RfqVendorResponse, RfqVendorResponseRequest, RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel,
 } from '../../models/rfq.model';
@@ -157,7 +158,8 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly myStatus = computed<RfqVendorStatus | null>(() => this.own()?.status ?? null);
   protected readonly currencyLabel = computed(() => this.quotedCurrency().trim() || 'quoted currency');
   /** Technical RFQ: the vendor quotes no prices (the API refuses any). */
-  protected readonly priceFree = computed(() => this.rfq()?.ndaScope === 'TECHNICAL');
+  // The API tells the vendor whether prices are requested — never the RFQ Type itself.
+  protected readonly priceFree = computed(() => this.rfq()?.pricesRequested === false);
 
   // ── Price schedule ───────────────────────────────────────────────
 
@@ -305,10 +307,6 @@ export class RfqVendorResponseComponent implements OnInit {
   protected termMissing(value: string): boolean { return this.attempted() && !value.trim(); }
   protected docsOf(...sections: RfqDocument['section'][]): RfqDocument[] {
     return (this.rfq()?.documents ?? []).filter((d) => sections.includes(d.section));
-  }
-  protected bidType(): string {
-    const v = this.rfq()?.ndaScope;
-    return v ? RFQ_NDA_LABELS[v] : '—';
   }
 
   // ── Vendor edits ─────────────────────────────────────────────────
@@ -516,9 +514,11 @@ export class RfqVendorResponseComponent implements OnInit {
   protected async downloadPdf(): Promise<void> {
     const rfq = this.rfq();
     if (!rfq || this.downloading()) return;
+    const content = await RfqPdfDialogComponent.choose(this.dialog, { rfqNumber: rfq.rfqNumber, revisionNo: rfq.revisionNo });
+    if (!content) return;
     this.downloading.set(true);
     try {
-      await this.service.downloadPdf(rfq);
+      await this.service.downloadPdf(rfq, null, content);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {

@@ -31,8 +31,6 @@
         <div><dt>Client</dt><dd>{{ f.clientName || '—' }}</dd></div>
         <div><dt>Issued</dt><dd>{{ f.issuedAt ? (f.issuedAt | date: 'medium') : (f.issueDate ? (f.issueDate | date: 'mediumDate') : '—') }}</dd></div>
         <div><dt>Bid Closing Date</dt><dd><strong>{{ f.bidClosingDate ? (f.bidClosingDate | date: 'mediumDate') : '—' }}</strong></dd></div>
-        <div><dt>Sealed Bid</dt><dd>{{ f.sealedBid ? 'Yes' : 'No' }}</dd></div>
-        <div><dt>RFQ Type</dt><dd>{{ bidType(f.ndaScope) }}</dd></div>
         <div><dt>Buyer</dt><dd>{{ f.buyerName || '—' }}@if (f.buyerEmail) { <br /><span class="ak-muted">{{ f.buyerEmail }}</span> }@if (f.buyerPhone) { · <span class="ak-muted">{{ f.buyerPhone }}</span> }</dd></div>
       </dl>
     </section>

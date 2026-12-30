@@ -42,6 +42,12 @@
         @if (mode() === 'view' && r && (r.permissions?.canEditBuyer || r.permissions?.canEditCompliance)) {
           <button mat-stroked-button color="primary" (click)="edit()"><mat-icon>edit</mat-icon> Edit</button>
         }
+        @if (r && perm.canExtendClosing && mode() === 'view') {
+          <button mat-stroked-button color="primary" (click)="extendClosing()" [disabled]="saving()"
+            matTooltip="Give the vendors more time — every vendor is emailed the new date and your reason">
+            <mat-icon>event_repeat</mat-icon> Extend Closing Date
+          </button>
+        }
         @if (r && perm.canCreateRevision) {
           <button mat-flat-button color="primary" (click)="newVersion()" [disabled]="saving()"
             matTooltip="Create the next revision from this one — same RFQ number, revision + 1">
@@ -225,6 +231,13 @@
       }
     </ng-template>
 
+    @if (issuedEdit()) {
+      <div class="rw-note">
+        <mat-icon>edit_note</mat-icon>
+        <span>This RFQ has been issued. You can change it until the bid closing date — Save Changes emails every vendor what changed, and quotations already submitted stay valid. Project, RFQ number, Sealed Bid, RFQ Type and material source are fixed; you can add vendors but not remove those already sent the RFQ.</span>
+      </div>
+    }
+
     <!-- ── Tabs ───────────────────────────────────────────────────── -->
     <mat-tab-group class="rw-tabs" [selectedIndex]="tabIndex()" (selectedIndexChange)="onTabChange($event)" animationDuration="0ms" mat-stretch-tabs="false">
 
@@ -288,12 +301,13 @@
           </div>
 
           <div class="rw-flags">
-            <mat-checkbox [checked]="h.sealedBid" [disabled]="!buyer" (change)="onSealedBid($event.checked)">Sealed bid</mat-checkbox>
+            <mat-checkbox [checked]="h.sealedBid" [disabled]="!buyer || issuedEdit()" (change)="onSealedBid($event.checked)"
+              [matTooltip]="issuedEdit() ? 'Fixed once issued — create a New Version to change it' : ''">Sealed bid</mat-checkbox>
             <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Prices stay restricted until the project\'s authorized bid openers authorize the opening (Bid Opening). A sealed bid can only be Commercial or Technical and Commercial — the other types are disabled while it is ticked.' }" />
           </div>
 
           <h4 class="rw-subtitle">RFQ Type @if (buyer) { <span class="rg-req">*</span> }</h4>
-          <mat-radio-group #typeGroup="matRadioGroup" class="rw-radios" [class.rw-radios--error]="attempted() && buyer && !h.ndaScope" [value]="h.ndaScope" [disabled]="!buyer"
+          <mat-radio-group #typeGroup="matRadioGroup" class="rw-radios" [class.rw-radios--error]="attempted() && buyer && !h.ndaScope" [value]="h.ndaScope" [disabled]="!buyer || issuedEdit()"
             (change)="onRfqType($event.value, typeGroup)" aria-label="RFQ Type">
             @for (o of ndaOptions; track o.value) {
               <mat-radio-button [value]="o.value" [disabled]="typeDisabled(o.value)" [matTooltip]="typeDisabled(o.value) ? sealedBidRule : ''">{{ o.label }}</mat-radio-button>
@@ -307,7 +321,7 @@
 
           <h4 class="rw-subtitle">To — Vendors @if (buyer) { <span class="rg-req">*</span> }</h4>
           <div [class.rw-block--error]="!!le.vendors">
-            <app-rfq-vendor-picker [options]="vendorOptions()" [(selected)]="vendorIds" [editable]="buyer" [loading]="vendorsLoading()"
+            <app-rfq-vendor-picker [options]="vendorOptions()" [(selected)]="vendorIds" [editable]="buyer" [locked]="sentVendorIds()" [loading]="vendorsLoading()"
               [attempted]="showLetterErrors() && buyer" />
           </div>
           @if (le.vendors) { <div class="rg-error" role="alert">{{ le.vendors }}</div> }
@@ -325,7 +339,7 @@
           <h4 class="rw-subtitle">Materials
             <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Quote materials from approved Material Requisitions (within their balance), straight from the Material Master, or from an uploaded material list (Excel or PDF) — for any type of RFQ. A material can be on the RFQ only once.' }" />
           </h4>
-          @if (buyer) {
+          @if (buyer && !issuedEdit()) {
             <p class="rw-source-title"><mat-icon>input</mat-icon> Select Material Source</p>
             <div class="rw-source" role="radiogroup" aria-label="Material source">
               @for (option of sourceOptions; track option.value) {
@@ -954,7 +968,12 @@
       <span class="rw-spacer"></span>
       @if (tabIndex() > 0) { <button mat-button type="button" (click)="previous()"><mat-icon>chevron_left</mat-icon> Back</button> }
       @if (tabIndex() < tabCount - 1) { <button mat-button type="button" (click)="next()">Next <mat-icon iconPositionEnd>chevron_right</mat-icon></button> }
-      @if (buyer) {
+      @if (issuedEdit()) {
+        <button mat-raised-button color="primary" type="button" (click)="saveIssued()" [disabled]="saving()">
+          @if (saving()) { <mat-spinner diameter="18" /> } @else { <mat-icon>save</mat-icon> }
+          Save Changes
+        </button>
+      } @else if (buyer) {
         <button mat-stroked-button type="button" (click)="save()" [disabled]="saving()"><mat-icon>save</mat-icon> Save Draft</button>
         <span [matTooltip]="canIssueNow() ? '' : 'Before issuing: ' + issueBlockers().join(' · ')">
           <button mat-raised-button color="primary" type="button" (click)="issue()" [disabled]="saving() || !canIssueNow()">

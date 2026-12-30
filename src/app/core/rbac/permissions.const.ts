@@ -207,6 +207,8 @@ export const PERMISSIONS = {
   RFQ_MANAGE: 'rfq.manage',
   /** Vendor accounts: acknowledge and respond to the RFQs issued to them. */
   RFQ_RESPOND: 'rfq.respond',
+  /** Bids: the vendors' bid records per RFQ revision (company users only). */
+  BIDS_VIEW: 'bids.view',
 
   WAREHOUSE_VIEW: 'warehouse.view',
   WAREHOUSE_MANAGE: 'warehouse.manage',

@@ -27,6 +27,9 @@ export class RfqVendorPickerComponent {
   /** The chosen vendor ids, in order. */
   readonly selected = model<string[]>([]);
   readonly editable = input(true);
+  /** Vendors that cannot be taken off (already sent the issued RFQ). */
+  readonly locked = input<string[]>([]);
+  protected readonly lockedSet = computed(() => new Set(this.locked()));
   readonly loading = input(false);
   /** Show the errors (the buyer tried to issue). */
   readonly attempted = input(false);
@@ -84,7 +87,7 @@ export class RfqVendorPickerComponent {
   protected toggle(id: string, checked: boolean): void {
     const current = this.selected();
     if (checked && !current.includes(id)) this.selected.set([...current, id]);
-    else if (!checked) this.selected.set(current.filter((x) => x !== id));
+    else if (!checked && !this.lockedSet().has(id)) this.selected.set(current.filter((x) => x !== id));
   }
 
   protected togglePage(checked: boolean): void {
@@ -92,15 +95,16 @@ export class RfqVendorPickerComponent {
     const current = this.selected();
     this.selected.set(checked
       ? [...current, ...ids.filter((id) => !current.includes(id))]
-      : current.filter((id) => !ids.includes(id)));
+      : current.filter((id) => !ids.includes(id) || this.lockedSet().has(id)));
   }
 
   protected remove(id: string): void {
+    if (this.lockedSet().has(id)) return;
     this.selected.set(this.selected().filter((x) => x !== id));
   }
 
   protected clear(): void {
-    this.selected.set([]);
+    this.selected.set(this.selected().filter((id) => this.lockedSet().has(id)));
   }
 
   protected toggleOnlySelected(): void {

@@ -1,0 +1,11 @@
+.pd-lead { margin: 0 0 12px; }
+.pd-options { display: flex; flex-direction: column; gap: 10px; }
+.pd-option {
+  display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--mat-sys-outline-variant); border-radius: 10px;
+}
+.pd-option--on { border-color: var(--mat-sys-primary); background: color-mix(in srgb, var(--mat-sys-primary) 6%, transparent); }
+.pd-text { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; }
+.pd-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.pd-title mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--mat-sys-primary); }
+.pd-desc { font-size: 12.5px; color: var(--mat-sys-on-surface-variant); line-height: 1.45; }

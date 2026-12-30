@@ -1,0 +1,30 @@
+<h2 mat-dialog-title>Extend Bid Closing Date</h2>
+<mat-dialog-content>
+  <p>RFQ <strong>{{ data.rfqNumber }}</strong> Rev {{ data.revisionNo }} — current bid closing date:
+    <strong>{{ data.bidClosingDate ?? '—' }}</strong>.</p>
+  <p>Every vendor is emailed the new date and your reason. Vendors can submit or update their quotation until the new date.</p>
+
+  <mat-form-field appearance="outline" style="width: 100%">
+    <mat-label>New bid closing date</mat-label>
+    <input matInput readonly required [matDatepicker]="picker" [min]="minDay" [value]="date()"
+      (dateChange)="setDate($event.value)" (click)="picker.open()" />
+    <mat-datepicker-toggle matIconSuffix [for]="picker" />
+    <mat-datepicker #picker />
+    @if (attempted() && dateError()) { <mat-error>{{ dateError() }}</mat-error> }
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" style="width: 100%">
+    <mat-label>Reason for the extension</mat-label>
+    <textarea matInput required rows="3" maxlength="500" [value]="reason()" (input)="setReason($event)"></textarea>
+    <mat-hint align="end">{{ reason().length }} / 500</mat-hint>
+  </mat-form-field>
+  @if (attempted() && reasonError()) { <div class="rg-error" style="color: var(--mat-sys-error); font-size: 12px">{{ reasonError() }}</div> }
+  @if (error()) { <div role="alert" style="color: var(--mat-sys-error); margin-top: 8px">{{ error() }}</div> }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" (click)="save()" [disabled]="saving()">
+    @if (saving()) { <mat-spinner diameter="18" /> } @else { <mat-icon>event</mat-icon> }
+    Extend Closing Date
+  </button>
+</mat-dialog-actions>

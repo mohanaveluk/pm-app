@@ -1,0 +1,41 @@
+.bd-back { margin: 0 0 4px -8px; }
+.bd-subject { font-weight: 400; font-size: 0.8em; color: #4a5f78; margin-left: 6px; }
+.bd-toolbar { align-items: center; gap: 8px; }
+
+.bd-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.bd-table > thead th {
+  text-align: left; font-weight: 600; font-size: 0.78rem; color: #4a5f78; padding: 10px 8px;
+  border-bottom: 1px solid #e3e8ef; background: #f8fafc; position: sticky; top: 0; z-index: 1;
+}
+.bd-table > tbody > tr > td { padding: 8px; border-bottom: 1px solid #eef2f6; vertical-align: middle; }
+.bd-toggle-col { width: 44px; }
+.bd-rev { cursor: pointer; }
+.bd-rev:hover { background: #f8fafc; }
+.bd-rev--open { background: #f3f7fc; }
+.bd-rev--old td { color: #6f7f92; }
+.bd-wrap { max-width: 280px; }
+
+.bd-nested-row > td { background: #fbfcfe; padding-top: 0 !important; }
+.bd-nested { width: 100%; border-collapse: collapse; margin: 4px 0 10px; border: 1px solid #e3e8ef; border-radius: 8px; overflow: hidden; }
+.bd-nested th { text-align: left; font-size: 0.74rem; font-weight: 600; color: #6f7f92; background: #f1f4f9; padding: 7px 8px; }
+.bd-nested td { padding: 8px; border-top: 1px solid #eef2f6; vertical-align: middle; }
+.bd-empty { padding: 10px 4px; color: #8a9bb0; font-style: italic; }
+
+.bd-type { padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; font-weight: 600; }
+.bd-type--technical { background: #e8f0fe; color: #1a4fb4; }
+.bd-type--commercial { background: #fff4e5; color: #9a5a00; }
+.bd-type--budgetary { background: #f3e8fd; color: #6b2fb3; }
+
+.bd-priced, .bd-unpriced { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.bd-priced mat-icon, .bd-unpriced mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.bd-priced { color: #1e7b34; }
+.bd-unpriced { color: #6f7f92; }
+.bd-mini { font-size: 12px; width: 12px; height: 12px; vertical-align: -2px; }
+
+.bd-stage { padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; font-weight: 600; white-space: nowrap; }
+.bd-stage--pending { background: #fff8e1; color: #8a6100; }
+.bd-stage--progress { background: #e8f0fe; color: #1a4fb4; }
+.bd-stage--locked { background: #fdecea; color: #b3261e; }
+.bd-stage--open { background: #e6f4ea; color: #1e7b34; }
+
+.rl-actions button + button { margin-left: 4px; }
