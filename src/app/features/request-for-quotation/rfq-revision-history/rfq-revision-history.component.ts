@@ -18,18 +18,23 @@ import { RfqPdfDialogComponent } from '../components/rfq-pdf-dialog/rfq-pdf-dial
 import { RfqService } from '../services/rfq.service';
 import { RFQ_STATUS_HINTS, RfqListItem, RfqRevisionHistory, RfqStatus, rfqStatusLabel } from '../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../models/rfq-pdf';
+import { BidService } from '../../bids/services/bid.service';
+import { BidRevision, BidRfqDetail } from '../../bids/models/bid.model';
+import { BidRecordsTableComponent } from '../../bids/components/bid-records-table/bid-records-table.component';
 
-const COLUMNS = ['revisionNo', 'subject', 'project', 'issueDate', 'bidClosingDate', 'vendors', 'status', 'actions'];
+const COLUMNS = ['expand', 'revisionNo', 'subject', 'project', 'issueDate', 'bidClosingDate', 'vendors', 'status', 'actions'];
 
 /**
  * Revision History of one RFQ: every revision, newest first. Older revisions
  * can only be viewed and downloaded; the latest one can also be edited
- * (subject to its status) and revised with New Version.
+ * (subject to its status) and revised with New Version. Each issued revision
+ * expands to the bids the vendors submitted on it (Technical / Commercial /
+ * Budgetary, priced or unpriced) with their actions — the same as in Bids.
  */
 @Component({
   selector: 'app-rfq-revision-history',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatButtonModule, MatChipsModule, MatIconModule, MatProgressSpinnerModule, MatTableModule, MatTooltipModule],
+  imports: [BidRecordsTableComponent, DatePipe, MatButtonModule, MatChipsModule, MatIconModule, MatProgressSpinnerModule, MatTableModule, MatTooltipModule],
   templateUrl: './rfq-revision-history.component.html',
   styleUrls: [
     '../../material-requisition/material-requisition-list/material-requisition-list.component.scss',
@@ -44,12 +49,20 @@ export class RfqRevisionHistoryComponent implements OnInit {
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly permissions = inject(PermissionService);
+  private readonly bidService = inject(BidService);
 
   protected readonly columns = COLUMNS;
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly history = signal<RfqRevisionHistory | null>(null);
   protected readonly working = signal<string | null>(null);
+  /** The vendors' bids of each revision (by rfqId), when the user may see bids. */
+  protected readonly bids = signal<BidRfqDetail | null>(null);
+  protected readonly bidsError = signal<string | null>(null);
+  /** Revisions shown expanded (by id). */
+  protected readonly expanded = signal<ReadonlySet<string>>(new Set());
+  protected readonly canSeeBids = computed(() => this.permissions.hasPermission(PERMISSIONS.BIDS_VIEW));
+  private readonly bidsByRevision = computed(() => new Map((this.bids()?.revisions ?? []).map((r) => [r.rfqId, r])));
 
   protected readonly canManage = computed(() => this.permissions.hasPermission(PERMISSIONS.RFQ_MANAGE));
   protected readonly latest = computed(() => this.history()?.revisions.find((r) => r.id === this.history()?.latestRevisionId) ?? null);
@@ -63,13 +76,57 @@ export class RfqRevisionHistoryComponent implements OnInit {
     if (!id) return;
     this.loading.set(true);
     try {
-      this.history.set((await lastValueFrom(this.service.getRevisionHistory(id))).data);
+      const [history] = await Promise.all([lastValueFrom(this.service.getRevisionHistory(id)), this.loadBids(id)]);
+      this.history.set(history.data);
+      // Start with the latest revision open when it has bids.
+      const latest = history.data?.latestRevisionId;
+      if (latest && this.bidsOf(latest)?.bids.length) this.expanded.set(new Set([latest]));
     } catch (err) {
       const e = err as HttpErrorResponse;
       this.error.set(e?.status === 404 ? 'This RFQ was not found.' : this.messageOf(err, 'Unable to load the revision history.'));
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** The bids are optional on this page: without the permission, or if they fail to load, the revisions still show. */
+  private async loadBids(id: string): Promise<void> {
+    if (!this.canSeeBids()) return;
+    try {
+      this.bids.set((await lastValueFrom(this.bidService.detail(id))).data ?? null);
+      this.bidsError.set(null);
+    } catch {
+      this.bidsError.set('The bids could not be loaded.');
+    }
+  }
+
+  protected reloadBids(): void {
+    const id = this.route.snapshot.paramMap.get('id');
+    if (id) void this.loadBids(id);
+  }
+
+  protected onBidsChanged(detail: BidRfqDetail): void { this.bids.set(detail); }
+
+  protected bidsOf(rfqId: string): BidRevision | undefined { return this.bidsByRevision().get(rfqId); }
+  /** A draft has no bids; an issued (or later) revision can be expanded. */
+  protected canExpand(r: RfqListItem): boolean { return this.canSeeBids() && r.status !== 'DRAFT'; }
+  protected isOpen(r: RfqListItem): boolean { return this.expanded().has(r.id); }
+  protected toggle(r: RfqListItem, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canExpand(r)) return;
+    const next = new Set(this.expanded());
+    if (next.has(r.id)) next.delete(r.id); else next.add(r.id);
+    this.expanded.set(next);
+  }
+  protected expandAll(open: boolean): void {
+    this.expanded.set(new Set(open ? (this.history()?.revisions ?? []).filter((r) => this.canExpand(r)).map((r) => r.id) : []));
+  }
+  protected bidCount(r: RfqListItem): number { return this.bidsOf(r.id)?.bids.length ?? 0; }
+  /** A sealed commercial bid on this revision waits for the Bid Opening. */
+  protected needsOpening(r: RfqListItem): boolean { return !!this.bidsOf(r.id)?.bids.some((b) => b.needsBidOpening); }
+  protected initiateBidOpening(r: RfqListItem, event: Event): void {
+    event.stopPropagation();
+    void this.router.navigate(['/bid-opening', r.id]);
   }
 
   protected isLatest(r: RfqListItem): boolean {

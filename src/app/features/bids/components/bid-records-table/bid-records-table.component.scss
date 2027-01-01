@@ -1,0 +1,26 @@
+:host { display: block; }
+.bd-nested { width: 100%; border-collapse: collapse; margin: 4px 0 10px; border: 1px solid #e3e8ef; border-radius: 8px; overflow: hidden; font-size: 0.85rem; }
+.bd-nested th { text-align: left; font-size: 0.74rem; font-weight: 600; color: #6f7f92; background: #f1f4f9; padding: 7px 8px; }
+.bd-nested td { padding: 8px; border-top: 1px solid #b1b0b0; vertical-align: middle; }
+.bd-empty { padding: 10px 4px; color: #8a9bb0; font-style: italic; }
+.bd-sub { font-size: 0.74rem; color: #8a9bb0; }
+.bd-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; font-weight: 600; color: #2b3a4d; }
+.bd-actions { white-space: nowrap; text-align: right; }
+.bd-actions button + button { margin-left: 4px; }
+
+.bd-type { padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; font-weight: 600; }
+.bd-type--technical { background: #e8f0fe; color: #1a4fb4; }
+.bd-type--commercial { background: #fff4e5; color: #9a5a00; }
+.bd-type--budgetary { background: #f3e8fd; color: #6b2fb3; }
+
+.bd-priced, .bd-unpriced { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.bd-priced mat-icon, .bd-unpriced mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.bd-priced { color: #1e7b34; }
+.bd-unpriced { color: #6f7f92; }
+.bd-mini { font-size: 12px; width: 12px; height: 12px; vertical-align: -2px; }
+
+.bd-stage { padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; font-weight: 600; white-space: nowrap; }
+.bd-stage--pending { background: #fff8e1; color: #8a6100; }
+.bd-stage--progress { background: #e8f0fe; color: #1a4fb4; }
+.bd-stage--locked { background: #fdecea; color: #b3261e; }
+.bd-stage--open { background: #e6f4ea; color: #1e7b34; }

@@ -94,7 +94,8 @@ describe('Bids — revisions with their bid records', () => {
     expect(sendButtons.length).toBe(1);
     expect(el.textContent).not.toMatch(/Send for (Technical|Commercial) Evaluation/);
     expect(el.textContent).toContain('Initiate Bid Opening');
-    await cmp.send(DETAIL.revisions[0].bids[0]);
+    (sendButtons[0] as HTMLButtonElement).click();
+    await stable(fixture);
     expect(service.sendForEvaluation).toHaveBeenCalledWith('t1');
     cmp.initiateBidOpening(DETAIL.revisions[0]);
     expect(navigate).toHaveBeenCalledWith(['/bid-opening', 'r1']);
@@ -131,5 +132,69 @@ describe('PDF download dialog', () => {
     cmp.pick('quotation');
     cmp.download();
     expect(close).toHaveBeenLastCalledWith('quotation');
+  });
+});
+
+describe('RFQ Revision History — bids under each revision', () => {
+  const rev = (id: string, revisionNo: number, status: string) => ({
+    id, code: '0001', rfqNumber: 'RFQ01-0000002', revisionNo, isLatestRevision: id === 'r1', revisionCount: 2, issueDate: null, issuedAt: null,
+    status, projectId: 'p1', projectCode: 'PRJ-1', projectName: 'Harbour', clientId: null, clientName: null, subject: 'Valves',
+    bidClosingDate: null, sealedBid: true, ndaScope: 'TECHNICAL_AND_COMMERCIAL', pricesRequested: true, requisitions: [], itemCount: 1,
+    vendorCount: 2, respondedCount: 1, myStatus: null, myRfqVendorId: null, trackingId: null, createdBy: null, createdAt: '2026-12-01', updatedAt: null,
+  });
+
+  async function mount(canSeeBids: boolean) {
+    const { RfqRevisionHistoryComponent } = await import('../request-for-quotation/rfq-revision-history/rfq-revision-history.component');
+    const { RfqService } = await import('../request-for-quotation/services/rfq.service');
+    const { PermissionService } = await import('../../core/rbac/permission.service');
+    const { PERMISSIONS } = await import('../../core/rbac/permissions.const');
+    const bidService = { detail: vi.fn(() => ok(DETAIL)), sendForEvaluation: vi.fn(() => ok(DETAIL)), downloadPdf: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [RfqRevisionHistoryComponent],
+      providers: [
+        provideNoopAnimations(),
+        { provide: RfqService, useValue: { getRevisionHistory: () => ok({ masterId: 'm1', rfqNumber: 'RFQ01-0000002', code: '0001', latestRevisionId: 'r1', latestRevisionNo: 1, canCreateRevision: false, revisions: [rev('r1', 1, 'ISSUED'), rev('r0', 0, 'SUPERSEDED')] }) } },
+        { provide: BidService, useValue: bidService },
+        { provide: PermissionService, useValue: { hasPermission: (p: string) => p === PERMISSIONS.BIDS_VIEW ? canSeeBids : false } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'r1' }) } } },
+        { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(true) }) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(RfqRevisionHistoryComponent);
+    fixture.detectChanges();
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r));
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    return { fixture, cmp: fixture.componentInstance as any, bidService };
+  }
+
+  it('the latest revision opens with its Technical and Commercial bids; others expand on demand', async () => {
+    const { fixture, cmp } = await mount(true);
+    const el: HTMLElement = fixture.nativeElement;
+    let rows = el.querySelectorAll('table.bd-nested tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Unpriced');
+    expect(rows[1].textContent).toContain('Priced');
+    expect(el.textContent).toContain('Send for Evaluation');
+    expect(el.textContent).toContain('Initiate Bid Opening');
+    cmp.expandAll(true);
+    fixture.detectChanges();
+    rows = el.querySelectorAll('table.bd-nested tbody tr');
+    expect(rows.length).toBe(3);
+    cmp.expandAll(false);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('table.bd-nested').length).toBe(0);
+    // The revision rows themselves stay.
+    expect(el.textContent).toContain('Rev 0');
+  });
+
+  it('without the Bids permission the revisions show as before, with no bids loaded', async () => {
+    const { fixture, bidService } = await mount(false);
+    expect(bidService.detail).not.toHaveBeenCalled();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('table.bd-nested').length).toBe(0);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Rev 1');
   });
 });
