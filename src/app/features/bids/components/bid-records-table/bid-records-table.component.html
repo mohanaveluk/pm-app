@@ -1,0 +1,64 @@
+@if (!revision().bids.length) {
+  <div class="bd-empty">No bid submissions on Rev {{ revision().revisionNo }}.</div>
+} @else {
+  <table class="bd-nested" [attr.aria-label]="'Bids on Rev ' + revision().revisionNo">
+    <thead>
+      <tr>
+        <th>Vendor</th>
+        <th>Bid No.</th>
+        <th>Bid Type</th>
+        <th>Pricing Classification</th>
+        <th>Status</th>
+        <th>Submitted</th>
+        <th class="bd-actions">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (b of revision().bids; track b.id) {
+        <tr>
+          <td>
+            <strong>{{ b.vendorName }}</strong>
+            @if (b.vendorCode) { <div class="bd-sub">{{ b.vendorCode }}</div> }
+          </td>
+          <td><span class="bd-code">{{ b.bidNumber }}</span></td>
+          <td><span class="bd-type bd-type--{{ b.bidType.toLowerCase() }}">{{ bidTypeLabel(b.bidType) }}</span></td>
+          <td>
+            @if (b.priced) {
+              <span class="bd-priced"><mat-icon>payments</mat-icon> Priced</span>
+              @if (b.pricesLocked) { <div class="bd-sub"><mat-icon class="bd-mini">lock</mat-icon> Sealed until Bid Opening</div> }
+            } @else {
+              <span class="bd-unpriced"><mat-icon>money_off</mat-icon> Unpriced</span>
+            }
+          </td>
+          <td>
+            <span [class]="stageClass(b.stage)">{{ b.stageLabel }}</span>
+            @if (b.sentForEvaluationAt) {
+              <div class="bd-sub">Sent {{ b.sentForEvaluationAt | date: 'medium' }}@if (b.sentForEvaluationBy) { by {{ b.sentForEvaluationBy }} }</div>
+            }
+          </td>
+          <td>
+            {{ b.submittedAt | date: 'medium' }}
+            @if (b.submissionCount > 1) { <div class="bd-sub">Updated {{ b.submissionCount - 1 }}×</div> }
+          </td>
+          <td class="bd-actions">
+            @if (working() === b.id) {
+              <mat-spinner diameter="20" />
+            } @else {
+              @if (b.canSendForEvaluation) {
+                <button mat-stroked-button type="button" color="primary" (click)="send(b)"><mat-icon>send</mat-icon> {{ sendLabel(b.bidType) }}</button>
+              }
+              @if (b.needsBidOpening) {
+                <button mat-stroked-button type="button" (click)="initiateBidOpening()"><mat-icon>lock_open</mat-icon> Initiate Bid Opening</button>
+              }
+              <button mat-icon-button type="button" [disabled]="!b.canExportPdf" (click)="exportPdf(b)"
+                [matTooltip]="b.canExportPdf ? 'Export PDF' : 'Sealed — export after the Bid Opening'"
+                [attr.aria-label]="'Export bid ' + b.bidNumber + ' as PDF'">
+                <mat-icon>picture_as_pdf</mat-icon>
+              </button>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
