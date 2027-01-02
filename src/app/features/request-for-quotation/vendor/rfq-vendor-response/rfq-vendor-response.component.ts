@@ -23,7 +23,7 @@ import { RfqDeviationTableComponent, deviationIssues } from '../../components/rf
 import {
   COMMERCIAL_FIELDS, VENDOR_COMMERCIAL_FIELDS, RFQ_MAX_ADDITIONAL_TERMS, RfqVendorCommercialKey, RfqVendorCommercialTerms, OTHER_CHARGE_SUGGESTIONS, RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, Rfq, RfqBidStatus,
   RfqChecklistItem, RfqDeviation, RfqDocument, RfqOtherCharge, RfqStatus, RfqTextFieldDef, RfqVendorDocument,
-  RfqVendorResponse, RfqVendorResponseRequest, RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel,
+  RfqVendorResponse, RfqVendorResponseRequest, RfqBidPart, RFQ_BID_PART_LABELS, RfqVendorStatus, SCOPE_FIELDS, TECHNICAL_FIELDS, rfqStatusLabel,
 } from '../../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../../models/rfq-pdf';
 
@@ -80,8 +80,21 @@ const humanize = (v: string) => v.toLowerCase().replace(/_/g, ' ').replace(/\b\w
  * the buyer. It can revise the response until the revision is closed or a
  * newer revision is issued.
  */
-/** Tab positions the screen can open on. */
-const VENDOR_TABS = { letter: 0, commercial: 5, schedule: 6 } as const;
+/** Every tab of the vendor's RFQ screen, in template order. */
+export const VENDOR_TAB_ORDER = [
+  'letter', 'instructions', 'scope', 'technical', 'drawings', 'schedule', 'commercial',
+  'qualification', 'technicalDocuments', 'compliance', 'deviation', 'checklist', 'review',
+] as const;
+export type VendorTabKey = (typeof VENDOR_TAB_ORDER)[number];
+
+/**
+ * Tabs hidden on the vendor's RFQ screen. They stay in the template — remove a
+ * key from this set to show the tab again.
+ */
+export const HIDDEN_VENDOR_TABS: ReadonlySet<VendorTabKey> = new Set<VendorTabKey>(['letter', 'instructions', 'scope', 'technical', 'drawings']);
+
+/** The tabs shown, in order; a tab's position here is its index in the tab group. */
+export const VISIBLE_VENDOR_TABS: readonly VendorTabKey[] = VENDOR_TAB_ORDER.filter((k) => !HIDDEN_VENDOR_TABS.has(k));
 
 /** One Additional Term being edited (uid keeps the row while its position changes). */
 interface AdditionalTermRow { uid: number; label: string; terms: string }
@@ -121,7 +134,24 @@ export class RfqVendorResponseComponent implements OnInit {
   protected readonly legacyCommercialFields = COMMERCIAL_FIELDS;
   protected readonly chargeSuggestions = OTHER_CHARGE_SUGGESTIONS;
   protected readonly humanize = humanize;
-  protected readonly tabCount = 13;
+  /**
+   * Which bid the vendor is working on. A two-part RFQ is split, as in the
+   * buyer's Bids: the Technical Bid (no prices) and the Commercial Bid (prices
+   * for every item, no Vendor Technical Documents). Null for a one-part RFQ
+   * with nothing to split (Budgetary).
+   */
+  protected readonly part = signal<RfqBidPart | null>(null);
+  protected readonly twoPart = computed(() => {
+    const parts = this.rfq()?.bidParts ?? [];
+    return parts.includes('TECHNICAL') && parts.includes('COMMERCIAL');
+  });
+  protected readonly partLabels = RFQ_BID_PART_LABELS;
+  /** The tabs shown for the current bid; a tab's position here is its index in the tab group. */
+  protected readonly visibleTabs = computed<readonly VendorTabKey[]>(() =>
+    VISIBLE_VENDOR_TABS.filter((k) => !(k === 'technicalDocuments' && this.part() === 'COMMERCIAL')));
+  protected readonly tabCount = computed(() => this.visibleTabs().length);
+  /** False for a tab hidden on this screen (HIDDEN_VENDOR_TABS, or Vendor Technical Documents on a Commercial Bid). */
+  protected tabShown(tab: VendorTabKey): boolean { return this.visibleTabs().includes(tab); }
   protected readonly maxAdditionalTerms = RFQ_MAX_ADDITIONAL_TERMS;
 
   protected readonly loading = signal(true);
@@ -160,6 +190,9 @@ export class RfqVendorResponseComponent implements OnInit {
   /** Technical RFQ: the vendor quotes no prices (the API refuses any). */
   // The API tells the vendor whether prices are requested — never the RFQ Type itself.
   protected readonly priceFree = computed(() => this.rfq()?.pricesRequested === false);
+  /** Prices are not entered here: a price-free RFQ, or the Technical Bid of a two-part RFQ (they go on the Commercial Bid). */
+  protected readonly pricesHidden = computed(() => this.priceFree() || this.part() === 'TECHNICAL');
+  protected readonly quotationReference = signal('');
 
   // ── Price schedule ───────────────────────────────────────────────
 
@@ -221,8 +254,6 @@ export class RfqVendorResponseComponent implements OnInit {
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
     // "Submit Quotation" opens on the vendor's own part (Commercial Terms); other tabs stay one click away.
-    const initial = this.route.snapshot.data['initialTab'] as keyof typeof VENDOR_TABS | undefined;
-    if (initial && initial in VENDOR_TABS) this.tabIndex.set(VENDOR_TABS[initial]);
     if (id) void this.load(id);
   }
 
@@ -236,6 +267,7 @@ export class RfqVendorResponseComponent implements OnInit {
         return;
       }
       this.apply(rfq);
+      this.applyPart(rfq);
       this.service.getVendorDocuments(rfq.id).subscribe({
         next: (res) => this.vendorDocuments.set(res.data ?? []),
         error: () => this.vendorDocuments.set([]),
@@ -248,6 +280,28 @@ export class RfqVendorResponseComponent implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** The bid to show: ?part=technical|commercial on a two-part RFQ (Technical first), the one part otherwise. */
+  private applyPart(rfq: Rfq): void {
+    const parts = rfq.bidParts ?? [];
+    const asked = (this.route.snapshot.queryParamMap.get('part') ?? '').toUpperCase();
+    // A one-part RFQ names no part (that would be its RFQ Type): it is priced, or it is not.
+    let part: RfqBidPart | null = rfq.pricesRequested === false ? 'TECHNICAL' : 'COMMERCIAL';
+    if (parts.includes('TECHNICAL') && parts.includes('COMMERCIAL')) part = asked === 'COMMERCIAL' ? 'COMMERCIAL' : 'TECHNICAL';
+    this.part.set(part);
+    // "Submit Quotation" opens on the vendor's own part (the Price Schedule); other tabs stay one click away.
+    const initial = this.route.snapshot.data['initialTab'] as VendorTabKey | undefined;
+    this.tabIndex.set(initial && this.tabShown(initial) ? this.visibleTabs().indexOf(initial) : 0);
+  }
+
+  /** Switches between the Technical and the Commercial Bid (the same tab stays open when it exists on both). */
+  protected switchPart(part: RfqBidPart): void {
+    if (part === this.part()) return;
+    const tab = this.visibleTabs()[this.tabIndex()];
+    this.part.set(part);
+    this.tabIndex.set(Math.max(this.visibleTabs().indexOf(tab), 0));
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { part: part.toLowerCase() }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   private apply(rfq: Rfq): void {
@@ -283,6 +337,7 @@ export class RfqVendorResponseComponent implements OnInit {
     this.commercialTerms.set({ ...(own?.commercialTerms ?? {}) });
     this.additionalTerms.set((own?.additionalTerms ?? []).map((t) => ({ uid: this.termUid++, label: t.label, terms: t.terms })));
     this.technicalDocuments.set((own?.technicalDocuments ?? []).map((d) => ({ ...d })));
+    this.quotationReference.set(own?.quotationReference ?? '');
     this.quotedCurrency.set(own?.quotedCurrency ?? '');
   }
 
@@ -394,9 +449,10 @@ export class RfqVendorResponseComponent implements OnInit {
       const bids = this.prices().filter((r) => r.bidStatus === 'BID');
       if (!bids.length && !undecided) out.push('Price Schedule: bid for at least one line — or decline the RFQ.');
       if (!this.priceFree()) {
+        const where = this.twoPart() ? 'Commercial Bid — Price Schedule' : 'Price Schedule';
         const unpriced = bids.filter((r) => r.unitPrice == null).length;
-        if (unpriced) out.push(`Price Schedule: enter the unit price of ${unpriced} line${unpriced === 1 ? '' : 's'} you bid for.`);
-        if (bids.length && !this.quotedCurrency().trim()) out.push('Price Schedule: enter the quoted currency.');
+        if (unpriced) out.push(`${where}: enter the unit price of ${unpriced} line${unpriced === 1 ? '' : 's'} you bid for.`);
+        if (bids.length && !this.quotedCurrency().trim()) out.push(`${where}: enter the quoted currency.`);
       }
     }
     if (!this.priceFree()) this.otherCharges().forEach((c, i) => {
@@ -433,7 +489,7 @@ export class RfqVendorResponseComponent implements OnInit {
     this.submitAttempted.set(submit);
     const issues = this.issues(submit);
     if (issues.length) {
-      if (submit) this.tabIndex.set(this.tabCount - 1);
+      if (submit) this.tabIndex.set(this.tabCount() - 1);
       this.snack.open(issues[0], 'Close', { duration: 6000, panelClass: ['error-snackbar'] });
       return;
     }
@@ -454,6 +510,7 @@ export class RfqVendorResponseComponent implements OnInit {
       justification: d.justification?.trim() || null,
     });
     const request: RfqVendorResponseRequest = {
+      quotationReference: this.quotationReference().trim() || null,
       quotedCurrency: this.priceFree() ? null : this.quotedCurrency().trim().toUpperCase() || null,
       items: this.prices().map((r) => ({
         id: r.id, bidStatus: r.bidStatus,
@@ -500,7 +557,7 @@ export class RfqVendorResponseComponent implements OnInit {
 
   // ── Navigation & helpers ─────────────────────────────────────────
 
-  protected next(): void { this.tabIndex.update((i) => Math.min(i + 1, this.tabCount - 1)); }
+  protected next(): void { this.tabIndex.update((i) => Math.min(i + 1, this.tabCount() - 1)); }
   protected previous(): void { this.tabIndex.update((i) => Math.max(i - 1, 0)); }
   /** Back to the list this RFQ was opened from (Requests for Quotation or Submit Quotation). */
   protected backToList(): void { void this.router.navigate([this.route.snapshot.data['backTo'] ?? '/vendor-rfqs']); }

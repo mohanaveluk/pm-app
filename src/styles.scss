@@ -405,6 +405,11 @@ table.pl-grid-table {
   thead tr:first-child th:last-child { border-top-right-radius: $table-grid-radius; }
   tbody tr:last-child td:first-child { border-bottom-left-radius: $table-grid-radius; }
   tbody tr:last-child td:last-child { border-bottom-right-radius: $table-grid-radius; }
+  // With a footer, its last row is the bottom one: its (shaded) corner cells
+  // must follow the curve too, or their background hides the rounded border.
+  tfoot tr:last-child td:first-child { border-bottom-left-radius: $table-grid-radius; }
+  tfoot tr:last-child td:last-child { border-bottom-right-radius: $table-grid-radius; }
+  tbody:has(+ tfoot) tr:last-child td { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 }
 
 // Inline search box rendered as the first option of the long dropdowns.
@@ -431,3 +436,7 @@ table.pl-grid-table {
   from { transform: translateX(40px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+// Select Materials: a full-height side panel opening from the right.
+.rfq-side-panel .mat-mdc-dialog-surface { border-radius: 12px 0 0 12px; }
+.rfq-side-panel .mat-mdc-dialog-container { height: 100%; }

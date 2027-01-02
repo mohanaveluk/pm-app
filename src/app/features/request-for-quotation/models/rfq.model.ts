@@ -278,6 +278,8 @@ export interface RfqVendorEntry {
   emailError: string | null;
   acknowledgedAt: string | null;
   respondedAt: string | null;
+  /** The vendor's own reference number for its quotation. */
+  quotationReference?: string | null;
   quotedCurrency: string | null;
   quotedTotal: number | null;
   quotedTotalUsd: number | null;
@@ -358,6 +360,8 @@ export interface RfqListItem {
   ndaScope: RfqNdaScope | null;
   /** Whether the vendor quotes prices (false for a Technical RFQ): what a vendor gets instead of the RFQ Type. */
   pricesRequested: boolean;
+  /** The bids the vendor submits: Technical and Commercial for a two-part RFQ, otherwise one. */
+  bidParts?: RfqBidPart[];
   requisitions: RfqRequisitionRef[];
   itemCount: number;
   vendorCount: number;
@@ -710,6 +714,7 @@ export interface RfqSaveRequest extends Partial<RfqTextFields> {
 }
 
 export interface RfqVendorResponseRequest {
+  quotationReference?: string | null;
   quotedCurrency?: string | null;
   items?: Array<{
     id: string; bidStatus: RfqBidStatus | null; unitPrice: number | null; exchangeRate: number | null;
@@ -840,7 +845,7 @@ export const DOCUMENT_SECTION_LABELS: Record<RfqDocumentSection, string> = {
   TECHNICAL_SPECIFICATION: 'Technical Specification Documents',
   DRAWING_DATASHEET: 'Drawings & Datasheets',
   MATERIAL_LIST: 'Material List',
-  VENDOR_QUALIFICATION: 'Vendor Documents',
+  VENDOR_QUALIFICATION: 'Pre-qualification Documents',
   VENDOR_TECHNICAL: 'Vendor Technical Documents',
   ACKNOWLEDGEMENT: 'Acknowledgement Documents',
 };
@@ -856,3 +861,7 @@ export function formatBytes(bytes: number | null | undefined): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** A bid a vendor submits on an RFQ (mirrors pm-api RfqBidType). */
+export type RfqBidPart = 'TECHNICAL' | 'COMMERCIAL' | 'BUDGETARY';
+export const RFQ_BID_PART_LABELS: Record<RfqBidPart, string> = { TECHNICAL: 'Technical Bid', COMMERCIAL: 'Commercial Bid', BUDGETARY: 'Budgetary Quotation' };

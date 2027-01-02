@@ -10,7 +10,7 @@
 }
 .rl-sub { font-size: 0.74rem; color: #8a9bb0; }
 .rl-center { text-align: center; }
-.rl-actions { white-space: nowrap; }
+.rl-actions { white-space: nowrap; display: flex;}
 .rl-soon { color: var(--error); font-weight: 600; }
 .rl-superseded { margin-left: 8px; height: 40px; align-items: center; }
 .rl-superseded .mat-button-toggle { font-size: 0.8rem; }

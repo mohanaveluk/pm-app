@@ -18,7 +18,7 @@ function setup(kind: 'compliance' | 'deviation') {
     providers: [
       provideNoopAnimations(),
       RequisitionFormService,
-      { provide: MaterialRequisitionService, useValue: { getWbsCostCodes: () => of({ data: [] }) } },
+      { provide: MaterialRequisitionService, useValue: { getWbsCostCodes: () => of({ data: [] }), getParticipantOptions: () => of({ data: [] }) } },
       { provide: ProjectService, useValue: { getActiveProjects: () => of({ data: [] }) } },
       { provide: MaterialCategoryService, useValue: { getActiveMaterialCategories: () => of({ data: [] }) } },
       { provide: MaterialGroupService, useValue: { getActiveMaterialGroups: () => of({ data: [] }) } },

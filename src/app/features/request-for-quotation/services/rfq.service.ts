@@ -159,13 +159,17 @@ export class RfqService {
     rfq: { id: string; rfqNumber: string; revisionNo: number },
     vendor: { rfqVendorId: string; withResponse: boolean; vendorName: string } | null = null,
     content: RfqPdfContent = 'full',
+    /** Two-part RFQs: only the Technical or the Commercial Bid. */
+    part: 'TECHNICAL' | 'COMMERCIAL' | null = null,
   ): Promise<void> {
     const params: Record<string, string> = vendor ? { vendor: vendor.rfqVendorId, withResponse: String(vendor.withResponse) } : {};
     if (content === 'quotation') params['content'] = 'quotation';
+    if (part) params['part'] = part.toLowerCase();
     const blob = await lastValueFrom(this.http.get(`${this.baseUrl}/${rfq.id}/pdf`, { params, responseType: 'blob' }));
     const suffix = vendor ? `-${safeName(vendor.vendorName).slice(0, 60)}` : '';
     const kind = content === 'quotation' ? 'Vendor-Quotation' : 'Full-RFQ';
-    saveBlob(blob, `${safeName(rfq.rfqNumber)}-Rev${rfq.revisionNo}-${kind}${suffix}.pdf`);
+    const bid = part === 'TECHNICAL' ? '-Technical-Bid' : part === 'COMMERCIAL' ? '-Commercial-Bid' : '';
+    saveBlob(blob, `${safeName(rfq.rfqNumber)}-Rev${rfq.revisionNo}-${kind}${bid}${suffix}.pdf`);
   }
 
   /** The material list template (.xlsx): Sr# | Material Name | Unit | RFQ Quantity. */

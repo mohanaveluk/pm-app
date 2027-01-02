@@ -104,3 +104,7 @@
 .vr-terms { td { vertical-align: top; } textarea.rg-input { width: 100%; resize: vertical; } input.rg-input { width: 100%; } }
 .vr-terms-add { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .vr-err { color: var(--error); font-size: 0.78rem; }
+
+.vr-parts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; }
+.vr-parts mat-icon { margin-right: 4px; font-size: 18px; width: 18px; height: 18px; vertical-align: -4px; }
+.vr-qref { width: 220px; }
