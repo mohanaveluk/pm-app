@@ -15,6 +15,6 @@ export const SUBMIT_QUOTATION_ROUTES: Routes = [
   {
     path: ':id',
     loadComponent: () => import('./rfq-vendor-response/rfq-vendor-response.component').then((m) => m.RfqVendorResponseComponent),
-    data: { breadcrumb: 'Quotation', initialTab: 'commercial', backTo: '/submit-quotations' },
+    data: { breadcrumb: 'Quotation', initialTab: 'schedule', backTo: '/submit-quotations' },
   },
 ];

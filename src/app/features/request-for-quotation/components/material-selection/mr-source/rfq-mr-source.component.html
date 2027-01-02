@@ -1,0 +1,68 @@
+<div class="ms-split">
+  <!-- Requisitions -->
+  <div class="ms-pane ms-pane--list">
+    <div class="ms-search">
+      <mat-icon>search</mat-icon>
+      <input type="search" placeholder="Search by MR number or description…" aria-label="Search requisitions" (input)="onSearch($event)" />
+    </div>
+    <ul class="ms-list" aria-label="Approved material requisitions">
+      @for (o of visibleOptions(); track o.id) {
+        <li class="ms-item" [class.ms-item--on]="o.selected" [class.ms-item--off]="isLocked(o)">
+          <mat-checkbox [checked]="o.selected" [disabled]="isLocked(o)" (change)="toggleMr(o.id, $event.checked)"
+            [matTooltip]="o.otherProject ? 'Another project — an RFQ is for one project' : (o.fullyAllocated && !o.selected) ? 'In Progress / Closed — no balance left' : ''">
+            <strong>{{ o.mrNumber }}</strong> — {{ o.shortDescription || 'No short description' }}
+          </mat-checkbox>
+          <div class="ms-muted">
+            {{ o.itemCount }} item{{ o.itemCount === 1 ? '' : 's' }}
+            @if (o.fullyAllocated) { · <span class="ms-warn">no balance</span> }
+            @else if (o.balanceQty != null && o.requestedQty) { · balance {{ o.balanceQty | number: '1.0-3' }} of {{ o.requestedQty | number: '1.0-3' }} }
+          </div>
+        </li>
+      } @empty {
+        <li class="ms-empty">No approved requisitions for this project.</li>
+      }
+    </ul>
+  </div>
+
+  <!-- Lines of the ticked requisitions -->
+  <div class="ms-pane">
+    @if (error()) { <div class="ms-alert" role="alert"><mat-icon>error_outline</mat-icon> {{ error() }}</div> }
+    @for (g of groups(); track g.id) {
+      <div class="ms-group">
+        <div class="ms-group__head">
+          <mat-checkbox [checked]="g.all" [indeterminate]="g.some" [disabled]="g.loading || !g.lines.length" (change)="toggleAllLines(g.id, $event.checked)"
+            [attr.aria-label]="'All items of ' + g.mrNumber">
+            <strong>{{ g.mrNumber }}</strong> — {{ g.shortDescription || 'No short description' }}
+          </mat-checkbox>
+          <span class="ms-muted">{{ g.all ? 'All items' : g.pickedCount + ' of ' + g.lines.length + ' selected' }}</span>
+          <span class="ms-spacer"></span>
+          <button mat-icon-button type="button" (click)="toggleMr(g.id, false)" matTooltip="Remove this requisition" [attr.aria-label]="'Remove ' + g.mrNumber"><mat-icon>close</mat-icon></button>
+        </div>
+        @if (g.loading) {
+          <div class="ms-empty"><mat-spinner diameter="20" /> Loading lines…</div>
+        } @else {
+          <table class="ms-table" [attr.aria-label]="'Lines of ' + g.mrNumber">
+            <thead><tr><th class="ms-check"></th><th>Line</th><th>Item Code</th><th>Description</th><th>UOM</th><th class="ms-num">MR Qty</th><th class="ms-num">Balance</th></tr></thead>
+            <tbody>
+              @for (l of g.lines; track l.requisitionItemId) {
+                <tr [class.ms-row--on]="isPicked(l)" [class.ms-row--off]="!selectable(l)">
+                  <td class="ms-check"><mat-checkbox [checked]="isPicked(l)" [disabled]="!selectable(l)" (change)="toggleLine(l, $event.checked)" [attr.aria-label]="'Select ' + l.itemCode" /></td>
+                  <td>{{ l.lineNumber }}</td>
+                  <td class="ms-mono">{{ l.itemCode }}</td>
+                  <td>{{ l.description }}</td>
+                  <td>{{ l.uom || '—' }}</td>
+                  <td class="ms-num">{{ l.mrQuantity | number: '1.0-3' }}</td>
+                  <td class="ms-num">@if (l.balance > 0) { {{ l.balance | number: '1.0-3' }} } @else { <span class="ms-warn">0</span> }</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7" class="ms-empty">This requisition has no lines.</td></tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    } @empty {
+      <div class="ms-placeholder"><mat-icon>assignment</mat-icon><span>Tick one or more requisitions — then quote all their items or only some.</span></div>
+    }
+  </div>
+</div>

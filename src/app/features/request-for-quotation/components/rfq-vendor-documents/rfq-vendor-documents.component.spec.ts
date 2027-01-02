@@ -26,7 +26,7 @@ describe('Vendor Documents (RFQ-DOC-001)', () => {
 
   it('every document needs its own title', () => {
     expect(vendorDocumentIssues([doc('Registration', 'u/1'), doc('  ', 'u/2', 'cap.pdf')]))
-      .toEqual(['Vendor Documents: enter a title for document 2 (cap.pdf).']);
+      .toEqual(['Pre-qualification Documents: enter a title for document 2 (cap.pdf).']);
   });
 
   it('adding documents keeps the existing ones; each new one starts without a title', async () => {

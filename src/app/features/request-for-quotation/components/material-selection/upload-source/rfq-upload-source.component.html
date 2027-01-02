@@ -1,0 +1,82 @@
+<div class="ms-bar">
+  <input #files type="file" multiple hidden [attr.accept]="accept" (change)="onFiles($event)" />
+  <button mat-stroked-button color="primary" type="button" (click)="files.click()" [disabled]="reading()">
+    @if (reading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>upload_file</mat-icon> }
+    {{ reading() ? 'Reading…' : 'Upload material list' }}
+  </button>
+  <button mat-button color="primary" type="button" (click)="downloadTemplate()" [disabled]="downloading()" matTooltip="Excel template: Sr# | Material Name | Unit | RFQ Quantity">
+    @if (downloading()) { <mat-spinner diameter="16" /> } @else { <mat-icon>download</mat-icon> } Download template
+  </button>
+</div>
+<p class="ms-muted">
+  <strong>Excel / CSV</strong> — fill the template (<em>Sr#</em> | <em>Material Name</em> | <em>Unit</em> | <em>RFQ Quantity</em>) and pick the rows to quote.
+  <strong>PDF</strong> — attached for the vendors, with one lump-sum line to price. Max 5 MB per file. The file is attached when you apply the selection.
+</p>
+@if (error()) { <div class="ms-alert" role="alert"><mat-icon>error_outline</mat-icon><span>{{ error() }}</span></div> }
+
+<!-- Lines already on the RFQ from uploaded lists: untick to take them off -->
+@for (g of existingGroups(); track g.name) {
+  <div class="ms-group">
+    <div class="ms-group__head">
+      <mat-checkbox [checked]="g.keptCount === g.lines.length" [indeterminate]="g.keptCount > 0 && g.keptCount < g.lines.length"
+        (change)="toggleKept(keysOf(g.lines), $event.checked)" [attr.aria-label]="'All lines of ' + g.name">
+        <strong>{{ g.name }}</strong>
+      </mat-checkbox>
+      <span class="ms-muted">On the RFQ · {{ g.keptCount }} of {{ g.lines.length }} line{{ g.lines.length === 1 ? '' : 's' }} kept</span>
+    </div>
+    <table class="ms-table" [attr.aria-label]="'Lines of ' + g.name + ' on the RFQ'">
+      <thead><tr><th class="ms-check"></th><th>Item Code</th><th>Material Name</th><th>Unit</th><th class="ms-num">RFQ Qty</th></tr></thead>
+      <tbody>
+        @for (l of g.lines; track l.key) {
+          <tr [class.ms-row--on]="isKept(l.key)">
+            <td class="ms-check"><mat-checkbox [checked]="isKept(l.key)" (change)="toggleKept([l.key], $event.checked)" [attr.aria-label]="'Keep ' + l.description" /></td>
+            <td class="ms-mono">{{ l.itemCode || '—' }}</td>
+            <td>{{ l.description }}</td>
+            <td>{{ l.uom || '—' }}</td>
+            <td class="ms-num">{{ l.quantity != null ? (l.quantity | number: '1.0-3') : '—' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+@for (l of view(); track l.uid) {
+  <div class="ms-group">
+    <div class="ms-group__head">
+      @if (l.pdf) {
+        <mat-icon>picture_as_pdf</mat-icon> <strong>{{ l.file.name }}</strong>
+        <span class="ms-muted">PDF — one lump-sum line "as per the attached material list"</span>
+      } @else {
+        <mat-checkbox [checked]="l.all" [indeterminate]="l.some" (change)="toggleAll(l.uid, $event.checked)" [attr.aria-label]="'All rows of ' + l.file.name">
+          <strong>{{ l.file.name }}</strong>
+        </mat-checkbox>
+        <span class="ms-muted">{{ l.picked.size }} of {{ l.rows.length }} row{{ l.rows.length === 1 ? '' : 's' }} selected@if (l.skipped.length) { · {{ l.skipped.length }} skipped }</span>
+      }
+      <span class="ms-spacer"></span>
+      <button mat-icon-button type="button" (click)="remove(l.uid)" matTooltip="Remove this file" [attr.aria-label]="'Remove ' + l.file.name"><mat-icon>close</mat-icon></button>
+    </div>
+    @if (l.skipped.length) { <div class="ms-muted ms-small">Skipped: {{ l.skipped.slice(0, 3).join('; ') }}{{ l.skipped.length > 3 ? '…' : '' }}</div> }
+    @if (!l.pdf) {
+      <table class="ms-table" [attr.aria-label]="'Rows of ' + l.file.name">
+        <thead><tr><th class="ms-check"></th><th>Row</th><th>Item Code</th><th>Material Name</th><th>Unit</th><th class="ms-num">RFQ Qty</th></tr></thead>
+        <tbody>
+          @for (r of l.sorted; track r.row) {
+            <tr [class.ms-row--on]="isPicked(l, r)">
+              <td class="ms-check"><mat-checkbox [checked]="isPicked(l, r)" (change)="toggleRow(l.uid, r.row, $event.checked)" [attr.aria-label]="'Select row ' + r.row" /></td>
+              <td>{{ r.row }}</td>
+              <td class="ms-mono">{{ r.itemCode || '—' }}</td>
+              <td>{{ r.description }}</td>
+              <td>{{ r.uom }}</td>
+              <td class="ms-num">{{ r.quantity | number: '1.0-3' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+} @empty {
+  @if (!existingGroups().length) {
+    <div class="ms-placeholder"><mat-icon>upload_file</mat-icon><span>No material list uploaded yet — upload an Excel, CSV or PDF list.</span></div>
+  }
+}

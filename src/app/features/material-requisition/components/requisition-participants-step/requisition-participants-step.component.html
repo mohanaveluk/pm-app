@@ -3,9 +3,18 @@
   <p class="info-note">
     <mat-icon>info</mat-icon>
     Any one reviewer's review is enough — then the approvers are asked, and any one approver's approval is
-    enough. Internal users only; the same person can be both a reviewer and an approver. Reviewers can be
-    changed until it is reviewed, approvers until it is approved.
+    enough. Only the project's internal users authorized in Bid Opening Authorizers can be chosen; the same person
+    can be both a reviewer and an approver. Reviewers can be changed until it is reviewed, approvers until it is approved.
   </p>
+  @if (!form.userOptionsError() && !form.userOptionsLoading() && !form.userOptions().length) {
+    <div class="step-error" role="status">
+      <mat-icon>person_off</mat-icon>
+      <span>{{ form.header.get('projectId')!.value
+        ? 'No one is authorized for this project yet — add internal users to the project in Bid Opening Authorizers, then Retry.'
+        : 'Choose the project first: the reviewers and approvers are its Bid Opening Authorizers.' }}</span>
+      @if (form.header.get('projectId')!.value) { <button mat-button type="button" (click)="form.loadUserOptions()">Retry</button> }
+    </div>
+  }
   @if (form.userOptionsError()) {
     <div class="step-error">
       <mat-icon>error_outline</mat-icon>

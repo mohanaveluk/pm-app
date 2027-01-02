@@ -1,0 +1,13 @@
+.sd-title { display: flex; align-items: center; gap: 8px; }
+:host { display: flex; flex-direction: column; height: 100%; }
+.sd-content { flex: 1 1 auto; max-height: none; }
+.sd-selected { border: 1px solid #cfe0f5; background: #f5f9ff; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; position: sticky; top: 0; z-index: 2; }
+.sd-selected__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sd-selected__list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 140px; overflow: auto; font-size: 0.82rem; }
+.sd-selected__list li { padding: 2px 0; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.sd-chip { background: #e1ecfa; color: #1a4fb4; border-radius: 10px; padding: 1px 8px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+.sd-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; font-weight: 600; }
+.sd-muted { font-size: 0.78rem; color: #6f7f92; }
+.sd-tab { padding: 12px 2px 4px; }
+.sd-tab-icon { font-size: 18px; width: 18px; height: 18px; margin-right: 4px; }
+.sd-count { margin-left: 6px; background: #1a4fb4; color: #fff; border-radius: 10px; padding: 0 7px; font-size: 0.72rem; }

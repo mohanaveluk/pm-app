@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { forkJoin, lastValueFrom } from 'rxjs';
+import { lastValueFrom, map, switchMap } from 'rxjs';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -87,10 +87,10 @@ export class RequisitionParticipantsDialogComponent implements OnInit {
   protected readonly editable = computed(() => !this.reviewersLocked() || !this.approversLocked());
 
   ngOnInit(): void {
-    forkJoin({
-      mr: this.service.getRequisitionById(this.data.requisitionId),
-      users: this.service.getParticipantOptions(),
-    }).subscribe({
+    // The people to choose from are the requisition project's Bid Opening Authorizers.
+    this.service.getRequisitionById(this.data.requisitionId).pipe(
+      switchMap((mr) => this.service.getParticipantOptions(mr.data.projectId).pipe(map((users) => ({ mr, users })))),
+    ).subscribe({
       next: ({ mr, users }) => {
         this.mr.set(mr.data);
         this.options.set(users.data ?? []);

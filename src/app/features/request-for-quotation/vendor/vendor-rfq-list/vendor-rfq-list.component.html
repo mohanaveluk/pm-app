@@ -43,6 +43,15 @@
     </mat-button-toggle-group>
     <span class="pl-toolbar__spacer"></span>
     <button mat-stroked-button (click)="refresh()"><mat-icon>refresh</mat-icon> Refresh</button>
+    <mat-button-toggle-group class="vl-view" hideSingleSelectionIndicator [value]="view()" (change)="setView($event.value)" aria-label="View">
+      <mat-button-toggle value="bids" matTooltip="One row per bid — Technical and Commercial Bid listed separately">
+        <mat-icon>view_list</mat-icon> Individual
+      </mat-button-toggle>
+      <mat-button-toggle value="grouped" matTooltip="One row per RFQ — expand it to see its bids">
+        <mat-icon>account_tree</mat-icon> Grouped by RFQ
+      </mat-button-toggle>
+    </mat-button-toggle-group>
+    <app-column-settings [settings]="columns" />
   </div>
 
   <div class="pl-table-card">
@@ -76,73 +85,166 @@
         }
       </div>
     } @else {
+      <!-- The cells both views share (by column key) -->
+      <ng-template #cell let-r let-key="key">
+        @switch (key) {
+          @case ('rfqNumber') {
+            <span class="pl-code">{{ r.rfqNumber }}</span>
+            <span class="rl-rev">Rev {{ r.revisionNo }}</span>
+            @if (r.status === 'SUPERSEDED') { <span class="rl-badge rl-badge--old" matTooltip="A newer revision was issued — quote on the latest one">Superseded</span> }
+            @else if (showSuperseded()) { <span class="rl-badge rl-badge--current">Current</span> }
+            @if (r.issueDate && !columns.isVisible('issueDate')) { <div class="rl-sub">Issued {{ r.issueDate | date: 'mediumDate' }}</div> }
+          }
+          @case ('part') {
+            @if (r.part) { <span class="rl-badge" [class.rl-badge--tech]="r.part === 'TECHNICAL'" [class.rl-badge--comm]="r.part === 'COMMERCIAL'">{{ partLabel(r) }}</span> }
+            @else { <span class="rl-sub">Quotation</span> }
+          }
+          @case ('subject') { <span class="vl-trunc" [matTooltip]="r.subject || ''">{{ r.subject || '—' }}</span> }
+          @case ('customer') {
+            {{ r.projectName || '—' }}
+            @if (r.clientName) { <div class="rl-sub">{{ r.clientName }}</div> }
+          }
+          @case ('issueDate') { {{ r.issueDate ? (r.issueDate | date: 'mediumDate') : '—' }} }
+          @case ('bidClosingDate') { <span [class.rl-soon]="closingSoon(r)">{{ r.bidClosingDate ? (r.bidClosingDate | date: 'mediumDate') : '—' }}</span> }
+          @case ('items') { {{ r.itemCount }} }
+          @case ('status') {
+            <span [class]="myStatusClass(r.myStatus)">{{ myStatusLabel(r.myStatus) }}</span>
+            @if (r.status !== 'ISSUED') {
+              <div class="rl-sub"><mat-chip [class]="statusClass(r.status)" [matTooltip]="statusHint(r.status)">{{ statusLabel(r.status) }}</mat-chip></div>
+            }
+          }
+        }
+      </ng-template>
+
+      <!-- Submit Quotation / View for one bid, and its PDF -->
+      <ng-template #bidActions let-bid>
+        @let a = bidAction(bid.rfq);
+        @if (a.primary) {
+          <button mat-flat-button color="primary" class="vl-btn" (click)="openBid(bid, $event)" [matTooltip]="a.hint">
+            <mat-icon>{{ a.icon }}</mat-icon> {{ a.label }}
+          </button>
+        } @else {
+          <button mat-stroked-button class="vl-btn" (click)="openBid(bid, $event)" [matTooltip]="a.hint">
+            <mat-icon>{{ a.icon }}</mat-icon> {{ a.label }}
+          </button>
+        }
+        @if (canDownload(bid.rfq.status)) {
+          <button mat-icon-button (click)="downloadBidPdf(bid, $event)" [disabled]="!!downloading()"
+            [matTooltip]="bid.part ? 'Download the ' + partLabel(bid) + ' PDF' : 'Download PDF'"
+            [attr.aria-label]="'Download ' + (bid.part ? partLabel(bid) + ' of ' : '') + 'RFQ ' + bid.rfq.rfqNumber + ' as PDF'">
+            <mat-icon>picture_as_pdf</mat-icon>
+          </button>
+        }
+      </ng-template>
+
       <div class="pl-table-scroll">
-        <table mat-table class="pl-grid-table" [dataSource]="rows()">
-          <ng-container matColumnDef="rfqNumber">
-            <th mat-header-cell *matHeaderCellDef>RFQ No.</th>
-            <td mat-cell *matCellDef="let r">
-              <span class="pl-code">{{ r.rfqNumber }}</span>
-              <span class="rl-rev">Rev {{ r.revisionNo }}</span>
-              @if (r.status === 'SUPERSEDED') { <span class="rl-badge rl-badge--old" matTooltip="A newer revision was issued — quote on the latest one">Superseded</span> }
-              @else if (showSuperseded()) { <span class="rl-badge rl-badge--current">Current</span> }
-              @if (r.issueDate) { <div class="rl-sub">Issued {{ r.issueDate | date: 'mediumDate' }}</div> }
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="subject">
-            <th mat-header-cell *matHeaderCellDef>Subject</th>
-            <td mat-cell *matCellDef="let r" class="pl-cell--truncate" [matTooltip]="r.subject || ''">{{ r.subject || '—' }}</td>
-          </ng-container>
-          <ng-container matColumnDef="customer">
-            <th mat-header-cell *matHeaderCellDef>Project / Client</th>
-            <td mat-cell *matCellDef="let r" class="pl-cell--truncate">
-              {{ r.projectName || '—' }}
-              @if (r.clientName) { <div class="rl-sub">{{ r.clientName }}</div> }
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="bidClosingDate">
-            <th mat-header-cell *matHeaderCellDef>Bid Closing</th>
-            <td mat-cell *matCellDef="let r" [class.rl-soon]="closingSoon(r)">
-              {{ r.bidClosingDate ? (r.bidClosingDate | date: 'mediumDate') : '—' }}
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="items">
-            <th mat-header-cell *matHeaderCellDef>Items</th>
-            <td mat-cell *matCellDef="let r" class="rl-center">{{ r.itemCount }}</td>
-          </ng-container>
-          <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef>Status</th>
-            <td mat-cell *matCellDef="let r">
-              <span [class]="myStatusClass(r.myStatus)">{{ myStatusLabel(r.myStatus) }}</span>
-              @if (r.status !== 'ISSUED') {
-                <div class="rl-sub"><mat-chip [class]="statusClass(r.status)" [matTooltip]="statusHint(r.status)">{{ statusLabel(r.status) }}</mat-chip></div>
-              }
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="action">
-            <th mat-header-cell *matHeaderCellDef>Action</th>
-            <td mat-cell *matCellDef="let r" class="rl-actions">
-              @let a = action(r);
-              @if (a.primary) {
-                <button mat-flat-button color="primary" (click)="open(r, $event)"><mat-icon>{{ a.icon }}</mat-icon> {{ a.label }}</button>
-              } @else {
-                <button mat-stroked-button (click)="open(r, $event)"><mat-icon>{{ a.icon }}</mat-icon> {{ a.label }}</button>
-              }
-              @if (canQuoteDirectly(r)) {
-                <button mat-stroked-button (click)="quote(r, $event)" matTooltip="Acknowledging is optional — go straight to your quotation">
-                  <mat-icon>edit_note</mat-icon> Submit Quotation
+        @if (view() === 'bids') {
+          <!-- Individual view: one row per bid -->
+          <table mat-table class="pl-grid-table" [dataSource]="displayRows()" aria-label="Bids">
+            @for (col of dataColumns(); track col.key) {
+              <ng-container [matColumnDef]="col.key">
+                <th mat-header-cell *matHeaderCellDef [class.rl-center]="col.key === 'items'">{{ col.label }}</th>
+                <td mat-cell *matCellDef="let r" [class.rl-center]="col.key === 'items'" [class.pl-cell--truncate]="col.key === 'subject' || col.key === 'customer'">
+                  <ng-container [ngTemplateOutlet]="cell" [ngTemplateOutletContext]="{ $implicit: r, key: col.key }" />
+                </td>
+              </ng-container>
+            }
+            <ng-container matColumnDef="action">
+              <th mat-header-cell *matHeaderCellDef>Action</th>
+              <td mat-cell *matCellDef="let r" class="vl-action-cell">
+                <div class="vl-actions">
+                  @if (canAcknowledge(r)) {
+                    <button mat-stroked-button class="vl-btn" (click)="acknowledge(r, $event)" matTooltip="Acknowledge the RFQ (optional)">
+                      <mat-icon>task_alt</mat-icon> Acknowledge
+                    </button>
+                  }
+                  <ng-container [ngTemplateOutlet]="bidActions" [ngTemplateOutletContext]="{ $implicit: { rfq: r, part: r.part } }" />
+                </div>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="bidsViewColumns(); sticky: true"></tr>
+            <tr mat-row *matRowDef="let row; columns: bidsViewColumns()" class="pl-row" (click)="open(row)"></tr>
+          </table>
+        } @else {
+          <!-- Grouped view: one row per RFQ, its bids in a child table -->
+          <table mat-table class="pl-grid-table vl-grouped" [dataSource]="rows()" multiTemplateDataRows aria-label="RFQs with their bids">
+            <ng-container matColumnDef="expand">
+              <th mat-header-cell *matHeaderCellDef class="vl-expand">
+                <button mat-icon-button type="button" (click)="expandAll(!allExpanded())"
+                  [matTooltip]="allExpanded() ? 'Collapse all' : 'Expand all'" [attr.aria-label]="allExpanded() ? 'Collapse all' : 'Expand all'">
+                  <mat-icon>{{ allExpanded() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
                 </button>
-              }
-              @if (canDownload(r.status)) {
-                <button mat-icon-button (click)="downloadPdf(r, $event)" [disabled]="downloading() === r.id"
-                  matTooltip="Download PDF" [attr.aria-label]="'Download RFQ ' + r.rfqNumber + ' as PDF'">
-                  <mat-icon>picture_as_pdf</mat-icon>
+              </th>
+              <td mat-cell *matCellDef="let r" class="vl-expand">
+                <button mat-icon-button type="button" (click)="toggleExpand(r.id, $event)" [attr.aria-expanded]="isExpanded(r.id)"
+                  [attr.aria-label]="(isExpanded(r.id) ? 'Hide' : 'Show') + ' the bids of ' + r.rfqNumber">
+                  <mat-icon>{{ isExpanded(r.id) ? 'expand_more' : 'chevron_right' }}</mat-icon>
                 </button>
-              }
-            </td>
-          </ng-container>
-          <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
-          <tr mat-row *matRowDef="let row; columns: columns" class="pl-row" (click)="open(row)"></tr>
-        </table>
+              </td>
+            </ng-container>
+            @for (col of dataColumns(); track col.key) {
+              <ng-container [matColumnDef]="col.key">
+                <th mat-header-cell *matHeaderCellDef [class.rl-center]="col.key === 'items'">{{ col.label }}</th>
+                <td mat-cell *matCellDef="let r" [class.rl-center]="col.key === 'items'" [class.pl-cell--truncate]="col.key === 'subject' || col.key === 'customer'">
+                  <ng-container [ngTemplateOutlet]="cell" [ngTemplateOutletContext]="{ $implicit: r, key: col.key }" />
+                  @if (col.key === 'rfqNumber') {
+                    @let n = bidRowsOf(r).length;
+                    <div class="rl-sub">{{ n }} bid{{ n === 1 ? '' : 's' }}</div>
+                  }
+                </td>
+              </ng-container>
+            }
+            <ng-container matColumnDef="action">
+              <th mat-header-cell *matHeaderCellDef>Action</th>
+              <td mat-cell *matCellDef="let r" class="vl-action-cell">
+                <div class="vl-actions">
+                  @if (canAcknowledge(r)) {
+                    <button mat-flat-button color="primary" class="vl-btn" (click)="acknowledge(r, $event)" matTooltip="Acknowledge the RFQ (optional — you can quote without it)">
+                      <mat-icon>task_alt</mat-icon> Acknowledge
+                    </button>
+                  }
+                  @if (canDownload(r.status)) {
+                    <button mat-icon-button (click)="downloadPdf(r, $event)" [disabled]="!!downloading()"
+                      matTooltip="Download the whole RFQ as PDF" [attr.aria-label]="'Download RFQ ' + r.rfqNumber + ' as PDF'">
+                      <mat-icon>picture_as_pdf</mat-icon>
+                    </button>
+                  }
+                </div>
+              </td>
+            </ng-container>
+            <!-- Child table: the RFQ's bids (always rendered, shown when expanded) -->
+            <ng-container matColumnDef="bids">
+              <td mat-cell *matCellDef="let r" [attr.colspan]="groupedColumns().length" class="vl-child-cell">
+                <div class="vl-child" [class.vl-child--open]="isExpanded(r.id)">
+                  @if (isExpanded(r.id)) {
+                    <table class="pl-grid-table vl-child-table" [attr.aria-label]="'Bids of ' + r.rfqNumber">
+                      <thead><tr><th>Bid</th><th>Status</th><th>Action</th></tr></thead>
+                      <tbody>
+                        @for (bid of bidRowsOf(r); track bid.part) {
+                          <tr>
+                            <td>
+                              @if (bid.part) {
+                                <span class="rl-badge" [class.rl-badge--tech]="bid.part === 'TECHNICAL'" [class.rl-badge--comm]="bid.part === 'COMMERCIAL'">{{ partLabel(bid) }}</span>
+                                <div class="rl-sub">{{ bid.part === 'TECHNICAL' ? 'Technical offer — no prices' : 'Prices for every item and commercial terms' }}</div>
+                              } @else {
+                                <strong>Quotation</strong>
+                              }
+                            </td>
+                            <td><span [class]="myStatusClass(r.myStatus)">{{ myStatusLabel(r.myStatus) }}</span></td>
+                            <td class="vl-action-cell"><div class="vl-actions"><ng-container [ngTemplateOutlet]="bidActions" [ngTemplateOutletContext]="{ $implicit: bid }" /></div></td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
+                </div>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="groupedColumns(); sticky: true"></tr>
+            <tr mat-row *matRowDef="let row; columns: groupedColumns()" class="pl-row" [class.vl-parent--open]="isExpanded(row.id)" (click)="toggleExpand(row.id)"></tr>
+            <tr mat-row *matRowDef="let row; columns: ['bids']" class="vl-child-row" [class.vl-child-row--open]="isExpanded(row.id)"></tr>
+          </table>
+        }
       </div>
       <mat-paginator [length]="total()" [pageIndex]="page()" [pageSize]="pageSize()" [pageSizeOptions]="[10, 20, 50]"
         (page)="onPage($event)" showFirstLastButtons aria-label="RFQ pages" />

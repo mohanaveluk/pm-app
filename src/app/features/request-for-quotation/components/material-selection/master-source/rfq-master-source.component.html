@@ -1,0 +1,66 @@
+<div class="ms-bar">
+  <div class="ms-search">
+    <mat-icon>search</mat-icon>
+    <input type="search" placeholder="Search by material code, description, group or commodity…" aria-label="Search materials" (input)="onSearch($event)" />
+  </div>
+  <button mat-button type="button" [disabled]="!selectablePageRows().length" (click)="addPage()"><mat-icon>done_all</mat-icon> Select page</button>
+  @if (pickedList().length) { <button mat-button type="button" (click)="clearPicked()">Clear</button> }
+</div>
+
+@if (alert()) {
+  <div class="ms-alert" role="alert">
+    <mat-icon>warning_amber</mat-icon><span>{{ alert() }}</span>
+    <button mat-icon-button type="button" aria-label="Dismiss" (click)="alert.set(null)"><mat-icon>close</mat-icon></button>
+  </div>
+}
+
+<table class="ms-table" aria-label="Material Master">
+  <thead>
+    <tr><th class="ms-check"></th><th>Material Code</th><th style="min-width: 240px">Description</th><th>Material Group</th><th>Commodity</th><th>UOM</th></tr>
+  </thead>
+  <tbody>
+    <!-- Picked materials stay on top, whatever the page or search. -->
+    @for (m of pickedList(); track m.materialId) {
+      <tr class="ms-row--on">
+        <td class="ms-check"><mat-checkbox [checked]="true" (change)="toggle(m, $event.checked)" [attr.aria-label]="'Unselect ' + m.code" /></td>
+        <td class="ms-mono">{{ m.code }}</td>
+        <td>{{ m.description }}</td>
+        <td>{{ m.groupName || '—' }}</td>
+        <td>{{ m.categoryName || '—' }}</td>
+        <td>{{ m.uom || '—' }}</td>
+      </tr>
+    }
+    @if (pickedList().length) { <tr class="ms-divider"><td colspan="6"></td></tr> }
+    @if (loading()) {
+      <tr><td class="ms-empty" colspan="6"><mat-spinner diameter="24" /> Loading materials…</td></tr>
+    } @else if (error()) {
+      <tr><td class="ms-empty" colspan="6"><mat-icon>error_outline</mat-icon> {{ error() }}</td></tr>
+    } @else {
+      @for (m of pageRows(); track m.materialId) {
+        @let on = onRfq(m.materialId);
+        <tr [class.ms-row--off]="!!on">
+          <td class="ms-check">
+            <mat-checkbox [checked]="!!on" [disabled]="!!on" (change)="toggle(m, $event.checked)"
+              [matTooltip]="on ? (on === 'MATERIAL_REQUISITION' ? 'On the RFQ through a Material Requisition' : 'Already on the RFQ') : ''"
+              [attr.aria-label]="'Select ' + m.code" />
+          </td>
+          <td class="ms-mono">{{ m.code }}</td>
+          <td>
+            {{ m.description }}
+            @if (m.manufacturerName || m.manufacturerPartNumber) {
+              <div class="ms-muted">{{ m.manufacturerName }}@if (m.manufacturerPartNumber) { · {{ m.manufacturerPartNumber }} }</div>
+            }
+            @if (on) { <div class="ms-muted">{{ on === 'MATERIAL_REQUISITION' ? 'On the RFQ (Material Requisition)' : 'On the RFQ' }}</div> }
+          </td>
+          <td>{{ m.groupName || '—' }}</td>
+          <td>{{ m.categoryName || '—' }}</td>
+          <td>{{ m.uom || '—' }}</td>
+        </tr>
+      } @empty {
+        <tr><td class="ms-empty" colspan="6"><mat-icon>search_off</mat-icon> No materials match{{ search() ? ' "' + search() + '"' : '' }}.</td></tr>
+      }
+    }
+  </tbody>
+</table>
+<mat-paginator [length]="total()" [pageIndex]="page() - 1" [pageSize]="limit()" [pageSizeOptions]="pageSizes"
+  (page)="onPage($event)" showFirstLastButtons aria-label="Material pages" />

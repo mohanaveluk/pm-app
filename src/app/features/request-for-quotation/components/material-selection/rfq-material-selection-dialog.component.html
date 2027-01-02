@@ -1,0 +1,47 @@
+<h2 mat-dialog-title class="sd-title"><mat-icon>playlist_add</mat-icon> Select Materials</h2>
+
+<mat-dialog-content class="sd-content">
+  <!-- Selected items, from every source, always on top -->
+  <div class="sd-selected" aria-live="polite">
+    <div class="sd-selected__head">
+      <strong>Selected ({{ total() }})</strong>
+      <span class="sd-muted">{{ mrLineCount() }} from requisitions · {{ materials().length }} from the Material Master · {{ uploadLineCount() }} from uploaded lists</span>
+    </div>
+    @if (selected().length) {
+      <ul class="sd-selected__list">
+        @for (s of selected(); track s.key) {
+          <li><span class="sd-chip">{{ s.source }}</span>@if (s.code) { <span class="sd-mono">{{ s.code }}</span> } {{ s.description }} <span class="sd-muted">{{ s.detail }}</span></li>
+        }
+      </ul>
+    } @else {
+      <div class="sd-muted">Nothing selected yet — pick from any of the sources below; you can mix them.</div>
+    }
+  </div>
+
+  <mat-tab-group [selectedIndex]="tabIndex()" (selectedIndexChange)="tabIndex.set($event)" animationDuration="0ms" mat-stretch-tabs="false">
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="sd-tab-icon">assignment</mat-icon> Material Requisitions @if (mrLineCount()) { <span class="sd-count">{{ mrLineCount() }}</span> }</ng-template>
+      <div class="sd-tab">
+        <app-rfq-mr-source [options]="data.requisitionOptions" [projectId]="data.projectId" [rfqId]="data.rfqId"
+          [initialIds]="data.requisitionIds" [initialLineIds]="data.includedLineIds" (selectionChange)="onRequisitions($event)" />
+      </div>
+    </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="sd-tab-icon">inventory_2</mat-icon> Material Master @if (materials().length) { <span class="sd-count">{{ materials().length }}</span> }</ng-template>
+      <div class="sd-tab"><app-rfq-master-source [existing]="masterExisting()" [initialPicked]="data.masterMaterials" (selectionChange)="onMaterials($event)" /></div>
+    </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="sd-tab-icon">receipt_long</mat-icon> Purchase Orders</ng-template>
+      <div class="sd-tab"><app-rfq-po-source /></div>
+    </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="sd-tab-icon">upload_file</mat-icon> Upload File @if (uploadLineCount()) { <span class="sd-count">{{ uploadLineCount() }}</span> }</ng-template>
+      <div class="sd-tab"><app-rfq-upload-source [existing]="data.uploadLines" (selectionChange)="onUploads($event)" (keptChange)="onKeptUploads($event)" /></div>
+    </mat-tab>
+  </mat-tab-group>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Cancel</button>
+  <button mat-flat-button color="primary" type="button" (click)="apply()"><mat-icon>check</mat-icon> Apply to Price Schedule</button>
+</mat-dialog-actions>

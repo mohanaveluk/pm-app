@@ -147,27 +147,9 @@
     <ng-template #mrPicker>
       <div class="rw-mr">
         @if (buyer) {
-          <mat-form-field appearance="outline" class="rw-mr__field" subscriptSizing="dynamic">
-            <mat-label>Material Requisitions (approved)</mat-label>
-            <mat-select multiple [value]="requisitionIds()" (selectionChange)="onRequisitionsChange($event.value)" [disabled]="contentLoading()">
-              <mat-option class="select-search-option" [value]="null">
-                <input class="select-search" placeholder="Search by MR number or description…" [value]="requisitionSearch()"
-                  (input)="requisitionSearch.set(valueOf($event))" (click)="stop($event)" (keydown)="stop($event)" />
-              </mat-option>
-              @for (o of visibleRequisitions(); track o.id) {
-                <mat-option [value]="o.id" [disabled]="o.otherProject" [class.rw-opt--closed]="o.fullyAllocated">
-                  {{ requisitionLabel(o.mrNumber, o.shortDescription, o.itemCount) }}
-                  @if (o.fullyAllocated) { <span class="rw-closed"> · In Progress / Closed — no balance</span> }
-                  @else if (o.balanceQty != null && o.requestedQty) { <span class="rw-muted"> · Balance {{ o.balanceQty | number: '1.0-3' }} of {{ o.requestedQty | number: '1.0-3' }}</span> }
-                  @if (!h.projectId || o.otherProject) { <span class="rw-muted"> · {{ o.projectCode }} {{ o.projectName }}</span> }
-                </mat-option>
-              } @empty {
-                <mat-option disabled>No approved requisitions</mat-option>
-              }
-            </mat-select>
-            <ng-container matSuffix [ngTemplateOutlet]="info"
-              [ngTemplateOutletContext]="{ text: 'The approved requisitions of this RFQ\'s project (the project chosen in the header). Only quantities still open (requested − in progress on issued RFQs) can be quoted; a requisition with no balance cannot be added.' }" />
-          </mat-form-field>
+          <button mat-stroked-button color="primary" type="button" class="rw-mr__pick" (click)="openMaterialSelection('MATERIAL_REQUISITION')" [disabled]="applyingSelection() || contentLoading()">
+            <mat-icon>assignment</mat-icon> Choose Material Requisitions
+          </button>
         }
         <div class="rw-chips">
           @for (m of selectedRequisitions(); track m.id) {
@@ -220,6 +202,7 @@
           </mat-form-field>
           @if (selectedResponse(); as s) {
             <span [class]="vendorStatusClass(s.status)">{{ vendorStatusText(s.status) }}</span>
+            @if (s.quotationReference) { <span class="rw-pill rw-pill--info" matTooltip="The vendor's quotation reference">Ref. {{ s.quotationReference }}</span> }
             @if (s.respondedAt) { <span class="rw-muted">Submitted {{ s.respondedAt | date: 'medium' }}</span> }
             @if (perm.canShare && s.status === 'RESPONDED') {
               <button mat-stroked-button color="primary" type="button" (click)="openShare(s)"><mat-icon>share</mat-icon> Share Quotation</button>
@@ -234,7 +217,7 @@
     @if (issuedEdit()) {
       <div class="rw-note">
         <mat-icon>edit_note</mat-icon>
-        <span>This RFQ has been issued. You can change it until the bid closing date — Save Changes emails every vendor what changed, and quotations already submitted stay valid. Project, RFQ number, Sealed Bid, RFQ Type and material source are fixed; you can add vendors but not remove those already sent the RFQ.</span>
+        <span>This RFQ has been issued. You can change it until the bid closing date — Save Changes emails every vendor what changed, and quotations already submitted stay valid. Project, RFQ number, Sealed Bid and RFQ Type are fixed; you can add vendors but not remove those already sent the RFQ.</span>
       </div>
     }
 
@@ -339,59 +322,22 @@
           <h4 class="rw-subtitle">Materials
             <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Quote materials from approved Material Requisitions (within their balance), straight from the Material Master, or from an uploaded material list (Excel or PDF) — for any type of RFQ. A material can be on the RFQ only once.' }" />
           </h4>
-          @if (buyer && !issuedEdit()) {
-            <p class="rw-source-title"><mat-icon>input</mat-icon> Select Material Source</p>
-            <div class="rw-source" role="radiogroup" aria-label="Material source">
-              @for (option of sourceOptions; track option.value) {
-                <button type="button" class="rw-source-card" role="radio"
-                  [class.rw-source-card--selected]="option.value === materialSource()"
-                  [class.rw-source-card--disabled]="!option.available"
-                  [attr.aria-checked]="option.value === materialSource()"
-                  [attr.aria-disabled]="!option.available"
-                  [matTooltip]="option.available ? '' : (option.unavailableReason ?? '')"
-                  (click)="chooseSource(option)">
-                  <mat-icon>{{ option.icon }}</mat-icon>
-                  <span class="rw-source-card__label">{{ option.label }}</span>
-                  <span class="rw-source-card__hint">{{ option.description }}</span>
-                </button>
-              }
-            </div>
-          }
-          @if (materialSource() === 'MATERIAL_REQUISITION') {
-            <ng-container [ngTemplateOutlet]="mrPicker" />
-          }
-          @if (buyer && materialSource() === 'MATERIAL_MASTER') {
+          @if (buyer) {
             <div class="rw-master">
-              <button mat-stroked-button color="primary" type="button" (click)="addFromMaterialMaster()">
-                <mat-icon>playlist_add</mat-icon> Add from Material Master
+              <button mat-flat-button color="primary" type="button" (click)="openMaterialSelection()" [disabled]="applyingSelection() || contentLoading()">
+                @if (applyingSelection()) { <mat-spinner diameter="16" /> } @else { <mat-icon>playlist_add</mat-icon> } Select Materials
               </button>
-              <span class="rw-muted">{{ masterLineCount() }} material{{ masterLineCount() === 1 ? '' : 's' }} from the Material Master on the price schedule — enter their quantities on the Price Schedule tab.</span>
+              <span class="rw-muted">Pick from several Material Requisitions, the Material Master, Purchase Orders and uploaded lists — together, on one price schedule.</span>
+            </div>
+            <div class="rw-srccount">
+              <span class="rw-srcchip">{{ mrIncludedCount() }} from requisitions</span>
+              <span class="rw-srcchip rw-srcchip--master">{{ masterLineCount() }} from the Material Master</span>
+              <span class="rw-srcchip rw-srcchip--master">{{ uploadLineCount() }} from uploaded lists</span>
             </div>
           }
-          @if (buyer && materialSource() === 'FILE_UPLOAD') {
-            <div class="rw-upload">
-              <div class="rw-upload__bar">
-                <input #listFiles type="file" multiple hidden [attr.accept]="materialListAccept" (change)="onMaterialListFiles($event)" />
-                <button mat-stroked-button color="primary" type="button" (click)="listFiles.click()" [disabled]="readingList()">
-                  @if (readingList()) { <mat-spinner diameter="16" /> } @else { <mat-icon>upload_file</mat-icon> }
-                  {{ readingList() ? 'Reading…' : 'Upload material list' }}
-                </button>
-                <button mat-button color="primary" type="button" (click)="downloadMaterialListTemplate()" [disabled]="downloadingTemplate()"
-                        matTooltip="Excel template: Sr# | Material Name | Unit | RFQ Quantity">
-                  @if (downloadingTemplate()) { <mat-spinner diameter="16" /> } @else { <mat-icon>download</mat-icon> }
-                  Download template
-                </button>
-                <span class="rw-muted">{{ uploadLineCount() }} line{{ uploadLineCount() === 1 ? '' : 's' }} on the price schedule</span>
-              </div>
-              <p class="rw-muted rw-small">
-                <strong>Excel / CSV</strong> — fill the template: <em>Sr#</em> | <em>Material Name</em> | <em>Unit</em> | <em>RFQ Quantity</em>; every row becomes a price-schedule line.
-                <strong>PDF</strong> — attached for the vendors, with one lump-sum line ("as per the attached material list") to price. Max 5 MB per file.
-              </p>
-              <app-rfq-documents [documents]="documents()" (documentsChange)="onListDocumentsChange($event)" section="MATERIAL_LIST" title="Material List" [editable]="buyer" [uploadable]="false" emptyText="No material list uploaded yet." />
-            </div>
-          }
-          @if (!buyer && materialListCount()) {
-            <app-rfq-documents [(documents)]="documents" section="MATERIAL_LIST" title="Material List" [editable]="false" emptyText="" />
+          <ng-container [ngTemplateOutlet]="mrPicker" />
+          @if (materialListCount()) {
+            <app-rfq-documents [documents]="documents()" (documentsChange)="onListDocumentsChange($event)" section="MATERIAL_LIST" title="Material List" [editable]="buyer" [uploadable]="false" emptyText="" />
           }
           @if (!buyer && masterLineCount()) {
             <p class="rw-muted rw-small">{{ masterLineCount() }} line{{ masterLineCount() === 1 ? '' : 's' }} picked from the Material Master.</p>
@@ -422,7 +368,7 @@
       <mat-tab label="Technical Specifications">
         <section class="rw-section">
           <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: technicalFields, editable: buyer }" />
-          @if (buyer && materialSource() === 'MATERIAL_REQUISITION') { <ng-container [ngTemplateOutlet]="mrPicker" /> }
+          @if (buyer) { <ng-container [ngTemplateOutlet]="mrPicker" /> }
           <app-rfq-documents [(documents)]="documents" section="TECHNICAL_SPECIFICATION" title="Technical Specification Documents"
             [editable]="buyer" [pickable]="pickableMrDocuments()" emptyText="No technical documents attached." />
         </section>
@@ -431,69 +377,16 @@
       <!-- Drawings & Datasheets -->
       <mat-tab label="Drawings & Datasheets">
         <section class="rw-section">
-          @if (buyer && materialSource() === 'MATERIAL_REQUISITION') { <ng-container [ngTemplateOutlet]="mrPicker" /> }
+          @if (buyer) { <ng-container [ngTemplateOutlet]="mrPicker" /> }
           <app-rfq-documents [(documents)]="documents" section="DRAWING_DATASHEET" title="Drawings & Datasheets"
             [editable]="buyer" [pickable]="pickableMrDocuments()" emptyText="No drawings or datasheets attached." />
-        </section>
-      </mat-tab>
-
-      <!-- Commercial Terms -->
-      <!-- Entered by each vendor in its response (RFQ-COM-001); the buyer only reads them. -->
-      <mat-tab label="Commercial Terms">
-        <section class="rw-section">
-          @if (hasLegacyCommercial()) {
-            <h4 class="rw-subtitle"><mat-icon>gavel</mat-icon> Commercial terms stated in this RFQ (before vendors entered them)</h4>
-            <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: commercialFields, editable: false }" />
-          }
-          @if (buyer && !rfq()?.vendors?.length) {
-            <div class="rw-empty"><mat-icon>info</mat-icon> Commercial Terms are entered by each vendor in its quotation — they appear here once the RFQ is issued.</div>
-          }
-          <ng-container [ngTemplateOutlet]="responsePicker" />
-          @if (selectedResponse(); as s) {
-            @if (s.commercialTerms; as t) {
-              <div class="rw-terms">
-                @for (f of vendorCommercialFields; track f.key) {
-                  <div class="rw-term"><div class="rw-term__label">{{ f.label }}</div><div class="rw-term__value">{{ t[f.key] || '—' }}</div></div>
-                }
-              </div>
-              <h4 class="rw-subtitle"><mat-icon>playlist_add</mat-icon> Additional Terms</h4>
-              @if (s.additionalTerms?.length) {
-                <div class="rg-scroll">
-                  <table class="pl-grid-table rg-table" aria-label="Additional terms">
-                    <thead><tr><th class="rg-sr">Sr. No.</th><th>Title</th><th>Terms</th></tr></thead>
-                    <tbody>
-                      @for (a of s.additionalTerms; track $index) {
-                        <tr><td class="rg-sr">{{ $index + 1 }}</td><td>{{ a.label }}</td><td class="rg-pre">{{ a.terms }}</td></tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              } @else {
-                <div class="rw-empty"><mat-icon>notes</mat-icon> No additional terms.</div>
-              }
-            } @else if (rfq()?.sealedVendorIds?.includes(s.id)) {
-              <div class="rw-empty"><mat-icon>lock</mat-icon> {{ s.vendorName }}'s commercial terms are sealed with its prices until the bid opening.</div>
-            } @else {
-              <div class="rw-empty"><mat-icon>edit_note</mat-icon> {{ s.vendorName }} has not entered any commercial terms yet.</div>
-            }
-          }
         </section>
       </mat-tab>
 
       <!-- Price Schedule -->
       <mat-tab label="Price Schedule">
         <section class="rw-section">
-          @let mrMode = materialSource() === 'MATERIAL_REQUISITION';
-          @if (buyer) {
-            <div class="rw-srcbar">
-              <span class="rw-muted">Material source:</span>
-              <span class="rw-srcchip" [class.rw-srcchip--master]="!mrMode">{{ sourceLabels[materialSource()] }}</span>
-              <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Chosen on the RFQ Letter tab — change it there.' }" />
-            </div>
-          }
-          @if (mrMode) {
-            <ng-container [ngTemplateOutlet]="mrPicker" />
-          }
+          @let mrMode = hasMrLines();
           @let cols = showVendorColumns() && !!selectedResponse();
           @let q = quoteFor();
           <div class="rw-bar">
@@ -502,12 +395,13 @@
             </mat-slide-toggle>
             <ng-container [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: 'Bid / No Bid, unit price, totals, exchange rate, delivery and remarks are filled by each vendor. Choose the vendor to compare.' }" />
             <span class="rw-spacer"></span>
-            @if (buyer && materialSource() === 'MATERIAL_MASTER') {
-              <button mat-stroked-button color="primary" type="button" (click)="addFromMaterialMaster()" matTooltip="Search the Material Master and pick one or more materials (no requisition)">
-                <mat-icon>playlist_add</mat-icon> Add from Material Master
+            @if (buyer) {
+              <button mat-flat-button color="primary" type="button" (click)="openMaterialSelection()" [disabled]="applyingSelection() || contentLoading()"
+                matTooltip="Requisitions (all or some lines), Material Master, Purchase Orders and uploaded lists — mixed on one price schedule">
+                @if (applyingSelection()) { <mat-spinner diameter="16" /> } @else { <mat-icon>playlist_add</mat-icon> } Select Materials
               </button>
             }
-            @if (buyer && mrMode && mrLines().length) {
+            @if (buyer && mrMode) {
               <button mat-button type="button" (click)="fillOpenQuantities()" matTooltip="Set every requisition line's RFQ quantity to its balance">
                 <mat-icon>playlist_add_check</mat-icon> Quote all balances
               </button>
@@ -554,7 +448,7 @@
                   @let quote = row.id ? q.get(row.id) : undefined;
                   @let master = row.source !== 'MATERIAL_REQUISITION';
                   @let uploaded = row.source === 'FILE_UPLOAD';
-                  <tr [class.rw-row--off]="buyer && !master && !(row.rfqQuantity && row.rfqQuantity > 0)" [class.rw-row--nobid]="cols && quote?.bidStatus === 'NOT_TO_BID'">
+                  <tr [class.rw-row--off]="buyer && row.off" [class.rw-row--nobid]="cols && quote?.bidStatus === 'NOT_TO_BID'">
                     @if (buyer && mrMode) {
                       <td class="rw-inc">
                         @if (!master) {
@@ -617,7 +511,7 @@
                   </tr>
                 } @empty {
                   <tr><td class="rg-empty" [attr.colspan]="20"><mat-icon>request_quote</mat-icon>
-                    <span>{{ !buyer ? 'No items.' : mrMode ? 'Select one or more approved material requisitions above, then tick the lines to quote.' : materialSource() === 'FILE_UPLOAD' ? 'Upload the material list on the RFQ Letter tab (Materials).' : 'Use "Add from Material Master" to pick the materials to quote.' }}</span></td></tr>
+                    <span>{{ !buyer ? 'No items.' : 'Use Select Materials to add lines from requisitions, the Material Master or an uploaded material list — mix them as you need.' }}</span></td></tr>
                 }
               </tbody>
               @if (cols && selectedResponse(); as s) {
@@ -677,6 +571,52 @@
           }
         </section>
       </mat-tab>
+
+      <!-- Commercial Terms -->
+      <!-- Entered by each vendor in its response (RFQ-COM-001); the buyer only reads them. -->
+      <!-- Hidden on the buyer screen (HIDDEN_BUYER_TABS) — kept for re-enabling. -->
+      @if (tabShown('commercial')) {
+        <mat-tab label="Commercial Terms">
+          <section class="rw-section">
+            @if (hasLegacyCommercial()) {
+              <h4 class="rw-subtitle"><mat-icon>gavel</mat-icon> Commercial terms stated in this RFQ (before vendors entered them)</h4>
+              <ng-container [ngTemplateOutlet]="textFields" [ngTemplateOutletContext]="{ fields: commercialFields, editable: false }" />
+            }
+            @if (buyer && !rfq()?.vendors?.length) {
+              <div class="rw-empty"><mat-icon>info</mat-icon> Commercial Terms are entered by each vendor in its quotation — they appear here once the RFQ is issued.</div>
+            }
+            <ng-container [ngTemplateOutlet]="responsePicker" />
+            @if (selectedResponse(); as s) {
+              @if (s.commercialTerms; as t) {
+                <div class="rw-terms">
+                  @for (f of vendorCommercialFields; track f.key) {
+                    <div class="rw-term"><div class="rw-term__label">{{ f.label }}</div><div class="rw-term__value">{{ t[f.key] || '—' }}</div></div>
+                  }
+                </div>
+                <h4 class="rw-subtitle"><mat-icon>playlist_add</mat-icon> Additional Terms</h4>
+                @if (s.additionalTerms?.length) {
+                  <div class="rg-scroll">
+                    <table class="pl-grid-table rg-table" aria-label="Additional terms">
+                      <thead><tr><th class="rg-sr">Sr. No.</th><th>Title</th><th>Terms</th></tr></thead>
+                      <tbody>
+                        @for (a of s.additionalTerms; track $index) {
+                          <tr><td class="rg-sr">{{ $index + 1 }}</td><td>{{ a.label }}</td><td class="rg-pre">{{ a.terms }}</td></tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <div class="rw-empty"><mat-icon>notes</mat-icon> No additional terms.</div>
+                }
+              } @else if (rfq()?.sealedVendorIds?.includes(s.id)) {
+                <div class="rw-empty"><mat-icon>lock</mat-icon> {{ s.vendorName }}'s commercial terms are sealed with its prices until the bid opening.</div>
+              } @else {
+                <div class="rw-empty"><mat-icon>edit_note</mat-icon> {{ s.vendorName }} has not entered any commercial terms yet.</div>
+              }
+            }
+          </section>
+        </mat-tab>
+      }
 
       <!-- Vendors & Responses -->
       <mat-tab>
@@ -742,37 +682,43 @@
         </section>
       </mat-tab>
 
-      <!-- Vendor Documents (submitted by each vendor, separate from the buyer's RFQ documents) -->
-      <mat-tab label="Vendor Documents">
-        <section class="rw-section">
-          @if (buyer || text('additionalQualificationRequirements')) {
-            <mat-form-field appearance="outline" class="rw-full">
-              <mat-label>Additional Qualification Documents</mat-label>
-              <textarea matInput rows="4" maxlength="10000" [readonly]="!buyer" [value]="text('additionalQualificationRequirements')"
-                (input)="setText('additionalQualificationRequirements', valueOf($event))"
-                [placeholder]="buyer ? 'e.g. ISO 9001 certificate, last 3 years audited financials, list of similar supplies with references' : ''"></textarea>
-              <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: qualificationHint }" />
-            </mat-form-field>
-          }
-          <ng-container [ngTemplateOutlet]="responsePicker" />
-          @if (selectedResponse(); as s) {
-            <h4 class="rw-subtitle"><mat-icon>upload_file</mat-icon> Vendor Documents — {{ s.vendorName }}</h4>
-            <app-rfq-vendor-documents [documents]="s.qualificationDocuments" [emptyText]="s.vendorName + ' has not submitted any documents yet.'" />
-          }
-        </section>
-      </mat-tab>
+      <!-- Pre-qualification Documents (submitted by each vendor, separate from the buyer's RFQ documents) -->
+      <!-- Hidden on the buyer screen (HIDDEN_BUYER_TABS) — kept for re-enabling. -->
+      @if (tabShown('qualification')) {
+        <mat-tab label="Pre-qualification Documents">
+          <section class="rw-section">
+            @if (buyer || text('additionalQualificationRequirements')) {
+              <mat-form-field appearance="outline" class="rw-full">
+                <mat-label>Additional Qualification Documents</mat-label>
+                <textarea matInput rows="4" maxlength="10000" [readonly]="!buyer" [value]="text('additionalQualificationRequirements')"
+                  (input)="setText('additionalQualificationRequirements', valueOf($event))"
+                  [placeholder]="buyer ? 'e.g. ISO 9001 certificate, last 3 years audited financials, list of similar supplies with references' : ''"></textarea>
+                <ng-container matSuffix [ngTemplateOutlet]="info" [ngTemplateOutletContext]="{ text: qualificationHint }" />
+              </mat-form-field>
+            }
+            <ng-container [ngTemplateOutlet]="responsePicker" />
+            @if (selectedResponse(); as s) {
+              <h4 class="rw-subtitle"><mat-icon>upload_file</mat-icon> Pre-qualification Documents — {{ s.vendorName }}</h4>
+              <app-rfq-vendor-documents [documents]="s.qualificationDocuments" [emptyText]="s.vendorName + ' has not submitted any documents yet.'" />
+            }
+          </section>
+        </mat-tab>
+      }
 
       <!-- Vendor Technical Documents (submitted by each vendor; read-only for the buyer) -->
-      <mat-tab label="Vendor Technical Documents">
-        <section class="rw-section">
-          <ng-container [ngTemplateOutlet]="responsePicker" />
-          @if (selectedResponse(); as s) {
-            <h4 class="rw-subtitle"><mat-icon>engineering</mat-icon> Vendor Technical Documents — {{ s.vendorName }}</h4>
-            <app-rfq-vendor-documents kind="technical" [documents]="s.technicalDocuments ?? []"
-              [emptyText]="s.vendorName + ' has not submitted any technical documents yet.'" />
-          }
-        </section>
-      </mat-tab>
+      <!-- Hidden on the buyer screen (HIDDEN_BUYER_TABS) — kept for re-enabling. -->
+      @if (tabShown('technicalDocuments')) {
+        <mat-tab label="Vendor Technical Documents">
+          <section class="rw-section">
+            <ng-container [ngTemplateOutlet]="responsePicker" />
+            @if (selectedResponse(); as s) {
+              <h4 class="rw-subtitle"><mat-icon>engineering</mat-icon> Vendor Technical Documents — {{ s.vendorName }}</h4>
+              <app-rfq-vendor-documents kind="technical" [documents]="s.technicalDocuments ?? []"
+                [emptyText]="s.vendorName + ' has not submitted any technical documents yet.'" />
+            }
+          </section>
+        </mat-tab>
+      }
 
       <!-- Compliance (requirements by the buyer, answers by each vendor) -->
       <mat-tab label="Compliance">

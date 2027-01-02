@@ -168,10 +168,8 @@ export class MaterialRequisitionWizardComponent implements OnInit, HasUnsavedReq
     this.loading.set(true);
     this.loadError.set('');
     try {
-      const [res, people] = await Promise.all([
-        lastValueFrom(this.service.getRequisitionById(sourceId)),
-        lastValueFrom(this.service.getParticipantOptions()),
-      ]);
+      const res = await lastValueFrom(this.service.getRequisitionById(sourceId));
+      const people = await lastValueFrom(this.service.getParticipantOptions(res.data.projectId));
       const dropped = this.form.importFrom(res.data, people.data ?? []);
       this.importedFrom.set(res.data.mrNumber);
       this.snack.open(

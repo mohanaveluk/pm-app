@@ -13,7 +13,7 @@ import { RfqDocument, formatBytes } from '../../models/rfq.model';
 
 /** The issues of a vendor's documents: every one needs its own title (RFQ-DOC-001). */
 export function vendorDocumentIssues(docs: RfqDocument[]): string[] {
-  return docs.flatMap((d, i) => (d.documentName.trim() ? [] : [`Vendor Documents: enter a title for document ${i + 1}${d.fileName ? ` (${d.fileName})` : ''}.`]));
+  return docs.flatMap((d, i) => (d.documentName.trim() ? [] : [`Pre-qualification Documents: enter a title for document ${i + 1}${d.fileName ? ` (${d.fileName})` : ''}.`]));
 }
 
 /** A technical-document entry added with Add Document whose file is not chosen yet. */

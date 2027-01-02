@@ -1,0 +1,35 @@
+:host { display: block; }
+.ms-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+// Fixed height: in a column (the requisition list pane) a flex basis would become its height.
+.ms-search { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 36px; box-sizing: border-box; border: 1px solid #d6dee8; border-radius: 8px; padding: 0 10px; background: #fff; }
+.ms-bar .ms-search { flex: 1 1 260px; }
+.ms-search input { border: 0; outline: 0; flex: 1; font: inherit; min-width: 0; height: 100%; padding: 0; background: transparent; }
+.ms-search mat-icon { color: #8a9bb0; font-size: 20px; width: 20px; height: 20px; }
+.ms-split { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; gap: 12px; min-height: 0; }
+@media (max-width: 860px) { .ms-split { grid-template-columns: 1fr; } }
+.ms-pane { min-width: 0; }
+.ms-pane--list { display: flex; flex-direction: column; gap: 8px; }
+.ms-list { list-style: none; margin: 0; padding: 0; border: 1px solid #e3e8ef; border-radius: 8px; max-height: 52vh; overflow: auto; }
+.ms-item { padding: 6px 10px; border-top: 1px solid #eef2f6; }
+.ms-item:first-child { border-top: 0; }
+.ms-item--on { background: #eef5ff; }
+.ms-item--off { opacity: 0.6; }
+.ms-group { border: 1px solid #e3e8ef; border-radius: 8px; padding: 6px 10px 8px; margin-bottom: 10px; background: #fff; }
+.ms-group__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ms-spacer { flex: 1; }
+.ms-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 4px; }
+.ms-table th { text-align: left; font-size: 0.74rem; font-weight: 600; color: #6f7f92; background: #f1f4f9; padding: 6px 8px; }
+.ms-table td { padding: 5px 8px; border-top: 1px solid #eef2f6; vertical-align: middle; }
+.ms-check { width: 40px; }
+.ms-num { text-align: right; white-space: nowrap; }
+.ms-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; }
+.ms-row--on td { background: #eef5ff; }
+.ms-row--off td { color: #8a9bb0; }
+.ms-divider td { padding: 0; border-top: 2px solid #c9d6e6; }
+.ms-muted { font-size: 0.78rem; color: #6f7f92; }
+.ms-small { margin: 2px 0 4px; }
+.ms-warn { color: #b3261e; font-weight: 600; }
+.ms-empty { padding: 10px; color: #8a9bb0; font-style: italic; display: flex; align-items: center; gap: 8px; }
+.ms-alert { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: #fff4e5; color: #8a4b00; font-size: 0.85rem; margin-bottom: 8px; }
+.ms-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 36px 16px; color: #6f7f92; text-align: center; border: 1px dashed #d6dee8; border-radius: 8px; }
+.ms-placeholder mat-icon { font-size: 36px; width: 36px; height: 36px; color: #a9b8ca; }

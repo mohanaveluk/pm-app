@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
@@ -385,24 +385,59 @@ export class RequisitionFormService {
         this.referenceLoading.set(false);
       },
     });
-
-    this.loadUserOptions();
   }
 
-  /** Internal users for the reviewer / approver pickers. */
-  loadUserOptions(): void {
-    this.userOptionsLoading.set(true);
+  /** The reviewer / approver pickers follow the chosen project. */
+  private readonly followProject = effect(() => {
+    const projectId = this.projectIdValue();
+    untracked(() => this.loadUserOptions(projectId));
+  });
+  private userOptionsRequest = 0;
+  /** The project the options were last loaded for (to prune choices when it changes). */
+  private userOptionsProject: string | null = null;
+
+  /**
+   * The reviewer / approver pickers: the project's internal Bid Opening
+   * Authorizers. When the project changes, people picked for the previous one
+   * who are not authorized for the new one are taken off (people already saved
+   * on the requisition stay — the API only checks people being added).
+   */
+  loadUserOptions(projectId: string | null = this.header.get('projectId')!.value || null): void {
+    const request = ++this.userOptionsRequest;
+    const previous = this.userOptionsProject;
+    this.userOptionsProject = projectId || null;
     this.userOptionsError.set(null);
-    this.service.getParticipantOptions().subscribe({
+    if (!projectId) {
+      this.userOptions.set([]);
+      this.userOptionsLoading.set(false);
+      return;
+    }
+    this.userOptionsLoading.set(true);
+    this.service.getParticipantOptions(projectId).subscribe({
       next: (res) => {
-        this.userOptions.set(res.data ?? []);
+        if (request !== this.userOptionsRequest) return;
+        const options = res.data ?? [];
+        this.userOptions.set(options);
         this.userOptionsLoading.set(false);
+        if (previous && previous !== projectId) this.pruneParticipants(options);
       },
       error: () => {
+        if (request !== this.userOptionsRequest) return;
         this.userOptionsError.set('Unable to load the users who can review or approve.');
         this.userOptionsLoading.set(false);
       },
     });
+  }
+
+  private pruneParticipants(options: RequisitionUserOption[]): void {
+    const ok = new Set([...options.map((o) => o.id), ...this.assignedUsers().map((a) => a.id)]);
+    for (const name of ['reviewerIds', 'approverIds'] as const) {
+      const control = this.header.get(name)!;
+      if (control.disabled) continue;
+      const ids = (control.value as string[]) ?? [];
+      const kept = ids.filter((id) => ok.has(id));
+      if (kept.length !== ids.length) control.setValue(kept);
+    }
   }
 
   /** Loads the chosen project's WBS. */

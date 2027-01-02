@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
@@ -18,16 +18,78 @@ import { RfqPdfDialogComponent } from '../../components/rfq-pdf-dialog/rfq-pdf-d
 import { MatDialog } from '@angular/material/dialog';
 import { RfqService } from '../../services/rfq.service';
 import {
+  RFQ_BID_PART_LABELS, RfqBidPart,
   RFQ_STATUS_HINTS, RFQ_VENDOR_STATUS_LABELS, RfqListItem, RfqStatus, RfqVendorStatus, rfqStatusLabel,
 } from '../../models/rfq.model';
 import { canDownloadRfqPdf, pdfErrorMessage } from '../../models/rfq-pdf';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { VendorRfqAccessService } from '../../../../core/rbac/vendor-rfq-access.service';
+import { ColumnDef, ColumnSettings } from '../../../../shared/components/column-settings/column-settings';
+import { ColumnSettingsComponent } from '../../../../shared/components/column-settings/column-settings.component';
+
+/** A list row: one RFQ, or one bid (Technical / Commercial) of a two-part RFQ. */
+type VendorRfqRow = RfqListItem & { part: RfqBidPart | null };
 
 /** Filter by my own status on each RFQ. */
 type Stage = 'all' | RfqVendorStatus;
 
-const COLUMNS = ['rfqNumber', 'subject', 'customer', 'bidClosingDate', 'items', 'status', 'action'];
+/** The two ways to list: one row per bid (Technical / Commercial), or RFQs with their bids underneath. */
+export type VendorListView = 'bids' | 'grouped';
+
+/** Columns of both views; Column Settings shows or hides the optional ones (remembered per menu in this browser). */
+export const VENDOR_RFQ_COLUMNS: ColumnDef[] = [
+  { key: 'rfqNumber', label: 'RFQ No.', alwaysVisible: true },
+  { key: 'part', label: 'Bid Type' },
+  { key: 'subject', label: 'Subject' },
+  { key: 'customer', label: 'Project / Client' },
+  { key: 'issueDate', label: 'Issue Date' },
+  { key: 'bidClosingDate', label: 'Bid Closing' },
+  { key: 'items', label: 'Items' },
+  { key: 'status', label: 'Status' },
+  { key: 'action', label: 'Action', alwaysVisible: true },
+];
+const DEFAULT_HIDDEN = ['issueDate'];
+/** Columns of the individual (one row per bid) view only. */
+const BIDS_VIEW_ONLY = new Set(['part']);
+
+/** The button of one bid, by where the quotation stands. */
+export interface BidAction { label: string; icon: string; primary: boolean; hint: string; edit: boolean }
+
+/** Same day boundary as the API: the bid closing date has passed everywhere (earliest time zone). */
+export function closingPassed(bidClosingDate: string | null | undefined, now = new Date()): boolean {
+  return !!bidClosingDate && bidClosingDate.slice(0, 10) < new Date(now.getTime() - 12 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * What the bid's button says (the API stays the judge of what may be saved):
+ * - not submitted, RFQ open → Submit Quotation;
+ * - submitted, before the bid closing date → Update Quotation (it can still be changed);
+ * - submitted, closing passed or RFQ no longer open → View Quotation (read only);
+ * - declined, or the RFQ closed before a quotation was sent → View RFQ.
+ */
+export function bidActionOf(r: Pick<RfqListItem, 'status' | 'myStatus' | 'bidClosingDate'>, now = new Date()): BidAction {
+  const open = r.status === 'ISSUED';
+  if (r.myStatus === 'RESPONDED') {
+    return open && !closingPassed(r.bidClosingDate, now)
+      ? { label: 'Update Quotation', icon: 'edit', primary: false, edit: true, hint: 'Your quotation is submitted — you can still change it until the bid closing date' }
+      : { label: 'View Quotation', icon: 'visibility', primary: false, edit: false, hint: 'Your submitted quotation (read only — the bid closing date has passed or the RFQ is closed)' };
+  }
+  if (open && (r.myStatus === 'ISSUED' || r.myStatus === 'ACKNOWLEDGED')) {
+    return { label: 'Submit Quotation', icon: 'edit_note', primary: true, edit: true, hint: 'Fill in and submit your quotation' };
+  }
+  return { label: 'View RFQ', icon: 'visibility', primary: false, edit: false, hint: r.myStatus === 'DECLINED' ? 'You declined this RFQ (read only)' : 'This RFQ is no longer open for quotations (read only)' };
+}
+
+/** One bid of an RFQ, as a child row of the grouped view. */
+export interface VendorBidRow { rfq: RfqListItem; part: RfqBidPart | null }
+
+/** The bids of an RFQ: Technical and Commercial for a two-part RFQ, otherwise its one quotation (named by no type). */
+export function bidRowsOf(r: RfqListItem): VendorBidRow[] {
+  const parts = r.bidParts ?? [];
+  return parts.includes('TECHNICAL') && parts.includes('COMMERCIAL')
+    ? (['TECHNICAL', 'COMMERCIAL'] as const).map((part) => ({ rfq: r, part }))
+    : [{ rfq: r, part: null }];
+}
 
 /**
  * The vendor's RFQs (external users): only the RFQs issued to its own vendor
@@ -38,7 +100,7 @@ const COLUMNS = ['rfqNumber', 'subject', 'customer', 'bidClosingDate', 'items', 
   selector: 'app-vendor-rfq-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule,
+    ColumnSettingsComponent, DatePipe, NgTemplateOutlet, MatButtonModule, MatButtonToggleModule, MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule,
     MatPaginatorModule, MatTableModule, MatTooltipModule,
   ],
   templateUrl: './vendor-rfq-list.component.html',
@@ -58,11 +120,72 @@ export class VendorRfqListComponent {
   private readonly snack = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
 
-  protected readonly columns = COLUMNS;
+  /** Column choices and the view are remembered separately for Requests for Quotation and Submit Quotation. */
+  private readonly storagePrefix = this.submitMode ? 'pm_vendor_submit_quotation' : 'pm_vendor_rfqs';
+  protected readonly columns = new ColumnSettings(VENDOR_RFQ_COLUMNS, `${this.storagePrefix}_columns`, DEFAULT_HIDDEN);
+  protected readonly view = signal<VendorListView>(this.loadView());
+  /** The data columns of the current view (Bid Type only in the individual view). */
+  protected readonly dataColumns = computed(() => VENDOR_RFQ_COLUMNS.filter((c) => c.key !== 'action' && (this.view() === 'bids' || !BIDS_VIEW_ONLY.has(c.key))));
+  protected readonly bidsViewColumns = computed(() => this.columns.displayed());
+  protected readonly groupedColumns = computed(() => ['expand', ...this.columns.displayed().filter((k) => !BIDS_VIEW_ONLY.has(k))]);
+  protected readonly bidColumns = ['bid', 'bidStatus', 'bidAction'];
+  /** RFQs opened in the grouped view. */
+  protected readonly expanded = signal<ReadonlySet<string>>(new Set());
   protected readonly skeletonRows = Array.from({ length: 5 });
   protected readonly summary = this.access.summary;
 
   protected readonly rows = signal<RfqListItem[]>([]);
+  /**
+   * The rows shown: a two-part RFQ is split into its Technical Bid and its
+   * Commercial Bid (as in the buyer's Bids), each opening that bid.
+   */
+  protected readonly displayRows = computed<VendorRfqRow[]>(() => this.rows().flatMap((r) => bidRowsOf(r).map((b): VendorRfqRow => ({ ...r, part: b.part }))));
+  protected partLabel(row: { part: RfqBidPart | null }): string { return row.part ? RFQ_BID_PART_LABELS[row.part] : ''; }
+  protected readonly bidRowsOf = bidRowsOf;
+
+  protected setView(view: VendorListView): void {
+    this.view.set(view);
+    try { localStorage.setItem(`${this.storagePrefix}_view`, view); } catch { /* storage unavailable */ }
+  }
+
+  private loadView(): VendorListView {
+    try { return localStorage.getItem(`${this.storagePrefix}_view`) === 'grouped' ? 'grouped' : 'bids'; } catch { return 'bids'; }
+  }
+
+  protected isExpanded(id: string): boolean { return this.expanded().has(id); }
+  protected toggleExpand(id: string, event?: Event): void {
+    event?.stopPropagation();
+    this.expanded.update((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+  protected expandAll(open: boolean): void { this.expanded.set(open ? new Set(this.rows().map((r) => r.id)) : new Set()); }
+  protected readonly allExpanded = computed(() => this.rows().length > 0 && this.rows().every((r) => this.expanded().has(r.id)));
+
+  // ── Separate steps: acknowledging is per RFQ, quoting is per bid ──
+
+  /** The RFQ can be acknowledged (Requests for Quotation only — on Submit Quotation acknowledging is skipped). */
+  protected canAcknowledge(row: RfqListItem): boolean {
+    return !this.submitMode && row.status === 'ISSUED' && row.myStatus === 'ISSUED';
+  }
+
+  protected acknowledge(row: RfqListItem, event?: Event): void {
+    event?.stopPropagation();
+    void this.router.navigate(['/vendor-rfqs', row.id, 'acknowledge']);
+  }
+
+  protected bidAction(row: RfqListItem): BidAction { return bidActionOf(row); }
+
+  /** Submit Quotation (or View, once submitted) for one bid. */
+  protected openBid(bid: VendorBidRow, event?: Event): void {
+    event?.stopPropagation();
+    const extras = bid.part ? { queryParams: { part: bid.part.toLowerCase() } } : {};
+    const quoting = this.submitMode || bidActionOf(bid.rfq).edit;
+    void this.router.navigate(quoting ? ['/submit-quotations', bid.rfq.id] : ['/vendor-rfqs', bid.rfq.id], extras);
+  }
+
+  /** The PDF of one bid: the Technical or Commercial Bid of a two-part RFQ, the whole RFQ otherwise. */
+  protected async downloadBidPdf(bid: VendorBidRow, event?: Event): Promise<void> {
+    await this.downloadPdf(bid.rfq, event, bid.part === 'BUDGETARY' ? null : bid.part);
+  }
   protected readonly total = signal(0);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -134,14 +257,10 @@ export class VendorRfqListComponent {
     return this.submitMode && stage === 'ACKNOWLEDGED' ? ['ISSUED', 'ACKNOWLEDGED'] : [stage];
   }
 
-  /** An issued RFQ can be quoted without acknowledging it first. */
-  protected canQuoteDirectly(row: RfqListItem): boolean {
-    return !this.submitMode && row.status === 'ISSUED' && row.myStatus === 'ISSUED';
-  }
-
-  protected quote(row: RfqListItem, event: Event): void {
-    event.stopPropagation();
-    void this.router.navigate(['/submit-quotations', row.id]);
+  /** Opens the Technical or the Commercial Bid of a two-part RFQ. */
+  private partQuery(row: RfqListItem): { queryParams?: { part: string } } {
+    const part = (row as VendorRfqRow).part;
+    return part ? { queryParams: { part: part.toLowerCase() } } : {};
   }
 
   /** Show / Hide Superseded: filtered by the API (default hidden). */
@@ -165,28 +284,16 @@ export class VendorRfqListComponent {
     this.reload$.next();
   }
 
-  /** The next step for this RFQ. */
-  protected action(row: RfqListItem): { label: string; icon: string; primary: boolean } {
-    const open = row.status === 'ISSUED';
-    switch (open ? row.myStatus : null) {
-      // On Submit Quotation acknowledging is skipped (it is optional).
-      case 'ISSUED': return this.submitMode ? { label: 'Submit Quotation', icon: 'edit_note', primary: true } : { label: 'Acknowledge', icon: 'task_alt', primary: true };
-      case 'ACKNOWLEDGED': return { label: 'Submit Quotation', icon: 'edit_note', primary: true };
-      case 'RESPONDED': return { label: 'View', icon: 'visibility', primary: false };
-      default: return { label: 'View', icon: 'visibility', primary: false };
-    }
-  }
-
   protected open(row: RfqListItem, event?: Event): void {
     event?.stopPropagation();
     if (this.submitMode) {
-      void this.router.navigate(['/submit-quotations', row.id]);
+      void this.router.navigate(['/submit-quotations', row.id], this.partQuery(row));
       return;
     }
     if (row.myStatus === 'ISSUED' || row.myStatus === 'DECLINED') {
       void this.router.navigate(['/vendor-rfqs', row.id, 'acknowledge']);
     } else {
-      void this.router.navigate(['/vendor-rfqs', row.id]);
+      void this.router.navigate(['/vendor-rfqs', row.id], this.partQuery(row));
     }
   }
 
@@ -195,14 +302,14 @@ protected readonly downloading = signal<string | null>(null);
   protected canDownload(status: RfqStatus | null | undefined): boolean { return canDownloadRfqPdf(status); }
 
   /** Downloads the RFQ as a PDF. */
-  protected async downloadPdf(rfq: { id: string; rfqNumber: string; revisionNo: number }, event?: Event): Promise<void> {
+  protected async downloadPdf(rfq: { id: string; rfqNumber: string; revisionNo: number }, event?: Event, part: 'TECHNICAL' | 'COMMERCIAL' | null = null): Promise<void> {
     event?.stopPropagation();
     if (this.downloading()) return;
     const content = await RfqPdfDialogComponent.choose(this.dialog, rfq);
     if (!content) return;
-    this.downloading.set(rfq.id);
+    this.downloading.set(part ? `${rfq.id}:${part}` : rfq.id);
     try {
-      await this.service.downloadPdf(rfq, null, content);
+      await this.service.downloadPdf(rfq, null, content, part);
     } catch (err) {
       this.snack.open(await pdfErrorMessage(err), 'Close', { duration: 5000, panelClass: ['error-snackbar'] });
     } finally {

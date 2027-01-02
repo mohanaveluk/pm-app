@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { MaterialRequisitionStatus } from '../models/material-requisition.model';
 import { environment } from '../../../../environments/environment';
 import { WbsCostCode } from '../../wbs-cost-code/models/wbs-cost-code.model';
@@ -69,8 +69,10 @@ export class MaterialRequisitionService {
   }
 
   /** GET /material-requisitions/participant-options — internal users for the pickers. */
-  getParticipantOptions(): Observable<RequisitionUserOptionsResponse> {
-    return this.http.get<RequisitionUserOptionsResponse>(`${this.baseUrl}/participant-options`);
+  /** The reviewers / approvers to choose from: the project's internal Bid Opening Authorizers (none without a project). */
+  getParticipantOptions(projectId: string | null | undefined): Observable<RequisitionUserOptionsResponse> {
+    if (!projectId) return of({ success: true, data: [] } as unknown as RequisitionUserOptionsResponse);
+    return this.http.get<RequisitionUserOptionsResponse>(`${this.baseUrl}/participant-options`, { params: { projectId } });
   }
 
   /** PUT /material-requisitions/:id/participants — reviewers until reviewed, approvers until approved. */

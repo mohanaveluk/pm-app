@@ -45,3 +45,39 @@
   &--declined { background: #fbe9e7; color: #bf360c; }
   &--responded { background: #e8f5e9; color: var(--success); }
 }
+
+.rl-badge--tech { background: #e8f0fe; color: #1a4fb4; }
+.rl-badge--comm { background: #fff4e5; color: #9a5a00; }
+
+// ── Views: Individual / Grouped by RFQ ──
+.vl-view mat-icon { font-size: 18px; width: 18px; height: 18px; margin-right: 4px; vertical-align: -4px; }
+.vl-trunc { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.vl-expand { width: 48px; padding-right: 0 !important; }
+.vl-parent--open td { background: #f5f9ff; }
+// The child row is always rendered (mat-table does not re-check a "when" row); collapsed it takes no space.
+.vl-child-row { height: 0 !important; }
+.vl-child-row:not(.vl-child-row--open) td { padding: 0 !important; border-bottom-width: 0 !important; }
+.vl-child-cell { background: #fafcff; }
+.vl-child { display: none; }
+.vl-child--open { display: block; padding: 8px 8px 12px 48px; }
+// Child table: a plain table (the global grid styles only reach mat-table cells), so it draws its own grid in #adadad.
+$child-border: #adadad;
+table.vl-child-table { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid $child-border; border-radius: var(--r-md, 8px); }
+.vl-child-table th, .vl-child-table td {
+  padding: 8px 12px; text-align: left; vertical-align: middle;
+  border-right: 1px solid $child-border; border-bottom: 1px solid $child-border;
+  &:last-child { border-right: 0; }
+}
+.vl-child-table th { background: #f7f9fc; font-weight: 600; text-align: center; }
+.vl-child-table tbody tr:last-child td { border-bottom: 0; }
+.vl-child-table thead tr:first-child th:first-child { border-top-left-radius: var(--r-md, 8px); }
+.vl-child-table thead tr:first-child th:last-child { border-top-right-radius: var(--r-md, 8px); }
+.vl-child-table tbody tr:last-child td:first-child { border-bottom-left-radius: var(--r-md, 8px); }
+.vl-child-table tbody tr:last-child td:last-child { border-bottom-right-radius: var(--r-md, 8px); }
+.vl-child-table th:last-child, .vl-child-table td:last-child { width: 1%; white-space: nowrap; }
+
+// Action cells stay table cells (so every cell of a row has the row's height); the buttons sit in a flex row inside.
+.vl-action-cell { white-space: nowrap; width: 1%; }
+.vl-actions { display: flex; align-items: center; justify-content: flex-start; gap: 6px; flex-wrap: nowrap; }
+// Buttons as wide as their caption — never squeezed by the column.
+.vl-btn { flex: 0 0 auto; white-space: nowrap; min-width: max-content; }
